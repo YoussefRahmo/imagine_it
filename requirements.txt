@@ -1,0 +1,12 @@
+numpy
+scipy
+pandas
+scikit-learn
+tqdm
+pyriemann     # Riemannian model
+moabb         # downloads the public SSVEP datasets (MAMEM3, Nakanishi2015, Wang2016, Kalunga2016)
+mne           # installed with moabb; listed for clarity
+websockets    # local EMOTIV Cortex API
+openepoc @ git+https://github.com/fbarretto/openepoc.git@52df002e4ae73c5c126b119b7f5f508192893914  # direct EPOC USB receiver reader; Windows support is untested
+pytest        # tests
+torch         # EEGNet (large download; remove this line to skip EEGNet )

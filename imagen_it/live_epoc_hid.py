@@ -79,6 +79,7 @@ def select_channel_values(
             f"direct EPOC reader returned {len(values)} values for "
             f"{len(source_channels)} channels"
         )
+    # The reader's canonical channel order may differ from the user's requested order.
     indices = {name.upper(): index for index, name in enumerate(source_channels)}
     missing = [channel for channel in channels if channel.upper() not in indices]
     if missing:
@@ -116,6 +117,7 @@ def save_raw_capture(
         ch_names=np.asarray(channels, dtype=str),
         sampling_rate_hz=np.asarray(_SAMPLE_RATE, dtype=np.float64),
         device_serial=np.asarray(device_serial, dtype=str),
+        # Keep units explicit: the upstream decoder's values are not calibrated microvolts.
         signal_units=np.asarray("openepoc raw levels (not calibrated microvolts)", dtype=str),
         capture_complete=np.asarray(complete, dtype=np.bool_),
     )
@@ -143,11 +145,13 @@ def _run_capture(args: argparse.Namespace) -> None:
             f"{exc}. Check that the paired USB receiver is plugged in and visible to Windows, "
             "and close Cortex or other Emotiv software that may be using it."
         ) from exc
+    # openepoc derives the AES key from this receiver/headset serial.
     device_serial = str(target.get("serial_number") or args.serial or "")
     if not device_serial:
         raise RuntimeError("The USB receiver did not report a serial number needed to decrypt its EEG.")
     source_channels = tuple(openepoc.CHANNELS)
     channels = list(args.channels)
+    # The reader is a generator; closing it below releases the HID handle.
     reader = openepoc.read_from_hid(
         serial=device_serial,
         is_research=args.research_key,
@@ -159,6 +163,7 @@ def _run_capture(args: argparse.Namespace) -> None:
         raise ValueError("The analysis window must contain at least two EEG samples")
 
     samples: list[Dict[str, Any]] = []
+    # A bounded deque holds only the samples needed for the current rolling decision.
     rolling_window: deque[tuple[float, ...]] = deque(maxlen=window_samples)
     complete = False
     started_at = time.monotonic()
@@ -186,6 +191,7 @@ def _run_capture(args: argparse.Namespace) -> None:
             })
             rolling_window.append(selected)
             now = time.monotonic()
+            # Wait for one full window before classifying and throttle successive guesses.
             if len(rolling_window) == window_samples and now >= next_decision_at:
                 signal = np.asarray(rolling_window, dtype=np.float64).T[np.newaxis, ...]
                 target_index = int(decoder.scores(signal)[0].argmax())
@@ -201,6 +207,7 @@ def _run_capture(args: argparse.Namespace) -> None:
     finally:
         reader.close()
         if samples:
+            # Save collected samples even if Ctrl+C or a later stream error stopped capture.
             save_raw_capture(
                 args.output, samples, channels, device_serial, complete, args.overwrite
             )

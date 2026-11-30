@@ -25,6 +25,7 @@ def per_dataset_table(results: pd.DataFrame) -> pd.DataFrame:
     Subject results are averaged. ``acc_std`` shows the spread between
     subjects, ``n_failed`` counts runs where the model crashed.
     """
+    # Combine subject-level rows so each report row summarizes one model/setting.
     grouped = results.groupby(["channels", "window_s", "n_classes", "model"])
     table = grouped.agg(
         acc=("acc", "mean"), acc_std=("acc", "std"), itr=("itr", "mean"),
@@ -52,6 +53,7 @@ def to_markdown(df: pd.DataFrame) -> str:
             return "-" if np.isnan(v) else f"{v:.3f}".rstrip("0").rstrip(".")
         return str(v)
 
+    # Build the table directly so report generation does not require tabulate.
     header = "| " + " | ".join(df.columns) + " |"
     divider = "| " + " | ".join("---" for _ in df.columns) + " |"
     body = ["| " + " | ".join(cell(v) for v in row) + " |" for row in df.itertuples(index=False)]
@@ -67,6 +69,7 @@ def write_reports(results: pd.DataFrame, rec: Recommendation, out_dir: str) -> D
     """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    # Keep the unaggregated results so users can inspect individual subjects and errors.
     results.to_csv(out / "results_raw.csv", index=False)
 
     lines = ["# imagen it - SSVEP benchmark report", "", "## Recommendation", "",
@@ -76,6 +79,7 @@ def write_reports(results: pd.DataFrame, rec: Recommendation, out_dir: str) -> D
 
     tables = split_by_dataset(results)
     for name, table in tables.items():
+        # Save a machine-readable summary beside the cross-dataset reports.
         table.to_csv(out / f"results_{name}.csv", index=False)
         lines += [f"## Dataset: {name}", "",
                   "Within each setting the best model (by ITR) is listed first.", "",

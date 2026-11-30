@@ -46,6 +46,7 @@ def _acc_color(acc: float, chance: float) -> str:
         return _MISSING
     if acc <= chance:
         return _BELOW_CHANCE
+    # Scale the remaining accuracy range into a white-to-green color ramp.
     t = min(1.0, (acc - chance) / (1.0 - chance))
     r, g, b = (round(255 - t * (255 - c)) for c in _GREEN)
     return f"#{r:02x}{g:02x}{b:02x}"
@@ -69,8 +70,10 @@ def _setting_tables(table: pd.DataFrame) -> List[SettingTable]:
     """
     out: List[SettingTable] = []
     for (channels, n_classes), group in table.groupby(["channels", "n_classes"], sort=False):
+        # Pivot each setting so models become rows and each window has acc/ITR columns.
         wide = group.set_index(["model", "window_s"])[["acc", "itr"]].unstack("window_s")
         windows = sorted(wide["acc"].columns)
+        # Put accuracy and ITR side by side for each window in display order.
         wide = wide[[(metric, w) for w in windows for metric in ("acc", "itr")]]
         best_first = wide["itr"].max(axis=1).sort_values(ascending=False, na_position="last").index
         chance = float(group["chance"].iloc[0])
@@ -85,6 +88,7 @@ def _best_models(pivot: pd.DataFrame, windows: List[float]) -> Dict[float, str]:
     best = {}
     for w in windows:
         col = pivot[("itr", w)]
+        # Zero ITR means no above-chance information, so don't mark a winner there.
         if col.notna().any() and col.max() > 0:
             best[w] = str(col.idxmax())
     return best
@@ -111,6 +115,7 @@ def _html_dataframe(df: pd.DataFrame) -> str:
         """Format one value as an HTML-safe string."""
         if isinstance(v, (float, np.floating)):
             return "-" if np.isnan(v) else f"{v:.3f}".rstrip("0").rstrip(".")
+        # Escape labels and text so report values are displayed, not interpreted as markup.
         return html.escape(str(v))
 
     head = "".join(f"<th>{html.escape(str(c))}</th>" for c in df.columns)
@@ -170,8 +175,10 @@ def write_html(tables: Dict[str, pd.DataFrame], rec: Recommendation, path: Path)
 # --------------------------------------------------------------------------- Excel
 def _sheet_name(name: str, existing: List[str]) -> str:
     """Excel-safe, unique sheet name (max 31 characters, no special characters)."""
+    # Excel disallows these characters and limits worksheet names to 31 characters.
     base = re.sub(r"[\\/*?:\[\]]", "_", name)[:31]
     candidate, n = base, 2
+    # Add a numeric suffix if sanitizing/truncating caused a name collision.
     while candidate in existing:
         candidate = f"{base[:28]}_{n}"
         n += 1
@@ -189,6 +196,7 @@ def _xl_dataframe(ws, title: str, df: pd.DataFrame, row: int) -> int:
     for values in df.itertuples(index=False):
         row += 1
         for j, v in enumerate(values, start=1):
+            # Convert NumPy scalars to native Python values supported by openpyxl.
             ws.cell(row, j, None if (isinstance(v, float) and np.isnan(v)) else
                     (float(v) if isinstance(v, np.floating) else
                      (int(v) if isinstance(v, np.integer) else v)))

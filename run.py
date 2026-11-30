@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import math
 import webbrowser
 from typing import Dict, List, Optional
 
@@ -40,6 +41,7 @@ def _parse_pairs(items: Optional[List[str]], what: str) -> Dict[str, str]:
     for item in items or []:
         if "=" not in item:
             raise SystemExit(f"--{what} expects NAME=VALUE, got '{item}'")
+        # Split once so values such as file paths may themselves contain '='.
         key, value = item.split("=", 1)
         pairs[key] = value
     return pairs
@@ -68,14 +70,39 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _validate_args(args: argparse.Namespace) -> None:
+    """Reject invalid benchmark settings before loading data or training models."""
+    if args.n_subjects < 1:
+        raise ValueError("--n-subjects must be at least 1")
+    if not args.windows or any(not math.isfinite(window) or window <= 0 for window in args.windows):
+        raise ValueError("--windows must contain finite positive durations")
+    if args.n_classes is not None and any(count < 1 for count in args.n_classes):
+        raise ValueError("--n-classes values must be positive")
+    if args.n_classes is not None and len(set(args.n_classes)) != len(args.n_classes):
+        raise ValueError("--n-classes values must be unique")
+    if args.cv_folds < 2:
+        raise ValueError("--cv-folds must be at least 2")
+    if args.eegnet_epochs < 1:
+        raise ValueError("--eegnet-epochs must be at least 1")
+    if not math.isfinite(args.min_acc) or not 0 <= args.min_acc <= 1:
+        raise ValueError("--min-acc must be between 0 and 1")
+
+
 def main() -> None:
     """Parse options, run the benchmark (or load saved results), recommend and write reports."""
-    args = build_parser().parse_args()
+    parser = build_parser()
+    args = parser.parse_args()
+    try:
+        _validate_args(args)
+    except ValueError as exc:
+        parser.error(str(exc))
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
+    # Register custom datasets before checking that every requested name is known.
     for name, path in _parse_pairs(args.npz, "npz").items():
         register_npz_dataset(name, path)
 
+    # Build the run configuration from CLI options, then apply optional overrides.
     cfg = Config(datasets=args.datasets, n_subjects=args.n_subjects, windows_s=args.windows,
                  cv_folds=args.cv_folds, eegnet_epochs=args.eegnet_epochs,
                  min_acc=args.min_acc, out_dir=args.out_dir)
@@ -91,8 +118,10 @@ def main() -> None:
     if unknown:
         raise SystemExit(f"unknown dataset(s) {unknown}. Available: {available_datasets()}")
 
+    # Reuse saved measurements when requested; otherwise load data and run the benchmark.
     results = pd.read_csv(args.recommend_only) if args.recommend_only else run_all(cfg)
     rec = recommend(results, cfg)
+    # Generate all report formats from the same results and recommendation.
     paths = write_reports(results, rec, cfg.out_dir)
 
     print("\n" + rec.summary())

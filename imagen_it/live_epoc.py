@@ -52,12 +52,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _validate_args(args: argparse.Namespace) -> None:
     """Reject invalid capture settings before connecting to Cortex."""
-    if args.window_s <= 0 or args.decision_interval_s <= 0 or args.duration_s <= 0:
-        raise ValueError("window, decision interval, and duration must all be positive")
+    timing_values = (args.window_s, args.decision_interval_s, args.duration_s)
+    if any(not np.isfinite(value) or value <= 0 for value in timing_values):
+        raise ValueError("window, decision interval, and duration must all be finite and positive")
     if len(args.frequencies) < 2:
         raise ValueError("provide at least two target frequencies")
-    if any(frequency <= 0 for frequency in args.frequencies):
-        raise ValueError("target frequencies must be positive")
+    if any(not np.isfinite(frequency) or frequency <= 0 for frequency in args.frequencies):
+        raise ValueError("target frequencies must be finite and positive")
     if len(set(args.frequencies)) != len(args.frequencies):
         raise ValueError("target frequencies must be unique")
     if not args.channels:
@@ -86,6 +87,7 @@ def choose_epoc_headset(
             raise CortexError(f"Headset {requested_id!r} was not found; Cortex reported: {found}")
         candidates = matches
     else:
+        # A full 14-sensor set distinguishes the legacy EPOC from other Cortex headsets.
         candidates = [
             headset for headset in headsets
             if set(EPOC14).issubset({str(name).upper() for name in headset.get("sensors", [])})
@@ -121,6 +123,7 @@ def _get_cortex_credentials() -> tuple[str, str]:
         raise CortexError(
             "Set EMOTIV_CORTEX_CLIENT_ID and EMOTIV_CORTEX_CLIENT_SECRET for a non-interactive run."
         )
+    # Prompt only for credentials that were not supplied in the environment.
     client_id = client_id or input("EMOTIV Cortex client ID: ").strip()
     client_secret = client_secret or getpass.getpass("EMOTIV Cortex client secret: ")
     if not client_id or not client_secret:
@@ -204,6 +207,7 @@ async def _run_capture(args: argparse.Namespace) -> None:
             fs = 0.0
             token: Optional[str] = None
             try:
+                # Cortex requires app access approval before it will issue a session token.
                 await client.request("getCortexInfo")
                 access = await client.request("requestAccess", {
                     "clientId": client_id,
@@ -233,6 +237,7 @@ async def _run_capture(args: argparse.Namespace) -> None:
                     logger.warning("This EPOC reports %.3f samples/s; the supplied v1.0 spec expects 128.", fs)
                 logger.info("Using headset %s at %.3f samples/s.", headset_id, fs)
 
+                # Create an active headset session before subscribing to raw EEG.
                 session = await client.request("createSession", {
                     "cortexToken": token,
                     "headset": headset_id,
@@ -260,6 +265,7 @@ async def _run_capture(args: argparse.Namespace) -> None:
                         "The EEG stream requires an active session and an account license with EEG access."
                     )
 
+                # Use Cortex's returned column order when parsing each notification.
                 columns = successes[0].get("cols", [])
                 missing_channels = [
                     channel for channel in channels
@@ -273,6 +279,7 @@ async def _run_capture(args: argparse.Namespace) -> None:
                 if window_samples < 2:
                     raise ValueError("The analysis window must contain at least two EEG samples")
                 rolling_window: deque[tuple[float, ...]] = deque(maxlen=window_samples)
+                # Use a monotonic clock for run timing; EEG timestamps are wall-clock values.
                 end_at = time.monotonic() + args.duration_s
                 next_decision_at = time.monotonic()
                 print(
@@ -282,6 +289,7 @@ async def _run_capture(args: argparse.Namespace) -> None:
                 )
 
                 while time.monotonic() < end_at:
+                    # Bound waits so the loop notices the requested stop time promptly.
                     timeout = min(1.0, end_at - time.monotonic())
                     try:
                         message = await asyncio.wait_for(client.next_eeg_message(), timeout=timeout)
@@ -307,6 +315,7 @@ async def _run_capture(args: argparse.Namespace) -> None:
             finally:
                 try:
                     if samples:
+                        # Save partial recordings too, including captures interrupted by an error.
                         save_raw_capture(
                             args.output, samples, channels, fs, headset_id, complete, args.overwrite
                         )
@@ -319,6 +328,7 @@ async def _run_capture(args: argparse.Namespace) -> None:
                 finally:
                     try:
                         if session_id is not None and token is not None:
+                            # Close the remote session even when capture or saving failed.
                             await client.request("updateSession", {
                                 "cortexToken": token,
                                 "session": session_id,

@@ -250,8 +250,9 @@ length, target count, and subject. It applies the following steps:
 
 1. Crop each epoch to the requested window starting at the configured visual
    latency. The default latency is 0.14 seconds and the default sampling rate
-   is 128 Hz. MOABB datasets whose epoch interval already starts at or after
-   that latency are treated as already latency-corrected.
+   is 128 Hz. For MOABB datasets, the loader accounts for the epoch's start
+   offset and crops only the remaining delay; if an epoch starts at or after
+   the configured latency, no additional latency crop is needed.
 2. Keep the requested target classes. When fewer than all classes are
    requested, classes are distributed across the frequency range and labels
    are remapped to consecutive indices.
@@ -365,14 +366,20 @@ success:
    dataset with more evaluated scenarios contributes more weighted-rank
    entries.
 4. The summary also shows `mean_acc`, `mean_itr`, and `usable_share`. These
-   are descriptive averages/fractions over available successful scenario
-   rows and are not the ranking rule by themselves.
+   are descriptive averages/fractions and are not the ranking rule by
+   themselves. A recorded scenario on a recommendation-eligible EPOC channel
+   set counts toward `usable_share` only when all its subject runs for that
+   model succeeded and its mean accuracy met the threshold; recorded failures
+   count as unusable. Missing scenario/model combinations rank last but are
+   not included in this fraction.
 5. The reference dataset is the highest-weight dataset among those with
    usable results. If weights tie, the dataset whose model ranking agrees
    more with the overall ranking is preferred. It is a choice of which
    dataset to emphasize, not proof that its results are representative.
 6. The reported best setting is the winning model's highest-scoring setting
-   on the reference dataset, with the accuracy threshold applied first.
+   on the reference dataset, with the accuracy threshold applied first. If the
+   winning model has no successful results there, its best available setting
+   from another dataset is shown and identified in the summary.
 
 Default weights are `MAMEM3=2`, `OurEPOC=3`, and `1` for other datasets. An
 unlisted dataset gets weight 1.0. Override them with `--weight NAME=VALUE`.
@@ -385,8 +392,9 @@ project choice, not a clinically validated usability boundary.
 Save a NumPy `.npz` file with:
 
 - `X`: numeric array shaped `(trials, channels, samples)`.
-- `y`: integer class index per trial, from 0 to number-of-classes minus 1.
-  Class indices must correspond to `freqs` in increasing-frequency order.
+- `y`: integer-dtype class index per trial, from 0 to number-of-classes minus
+  1. Floating-point labels are rejected. Class indices must correspond to
+  `freqs` in increasing-frequency order.
 - `freqs`: actual rendered stimulus frequencies in Hz, one per class.
 - `fs`: sampling rate in Hz.
 - `ch_names`: channel names, one per channel in `X`.

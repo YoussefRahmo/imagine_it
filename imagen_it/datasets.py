@@ -35,8 +35,8 @@ class EEGDataset:
     freqs: np.ndarray           # stimulus frequency (Hz) of each class
     fs: float                   # sampling rate (Hz)
     ch_names: List[str]
-    # Seconds of visual latency already skipped inside each epoch. None means
-    # "not skipped yet", so the benchmark applies Config.latency_s itself.
+    # Additional seconds to crop from each epoch. None means the benchmark uses
+    # Config.latency_s directly; loaders can account for an epoch's starting offset.
     latency_s: Optional[float] = None
 
     def validate(self) -> None:
@@ -44,10 +44,16 @@ class EEGDataset:
         if self.X.ndim != 3:
             raise ValueError(f"{self.name}: X must be (trials, channels, samples), got {self.X.shape}")
         n = len(self.X)
+        if n == 0:
+            raise ValueError(f"{self.name}: dataset must contain at least one trial")
+        if self.y.ndim != 1:
+            raise ValueError(f"{self.name}: labels y must be one-dimensional, with one label per trial")
         if not (len(self.y) == len(self.subject) == n):
             raise ValueError(f"{self.name}: X, y and subject must have the same number of trials")
         if self.X.shape[1] != len(self.ch_names):
             raise ValueError(f"{self.name}: {self.X.shape[1]} channels in X but {len(self.ch_names)} names")
+        if not np.issubdtype(self.y.dtype, np.integer):
+            raise ValueError(f"{self.name}: labels y must use an integer dtype")
         if self.y.min() < 0 or self.y.max() >= len(self.freqs):
             raise ValueError(f"{self.name}: labels must be integers in 0..{len(self.freqs) - 1}")
 
@@ -89,8 +95,10 @@ def _pink_noise(rng: np.random.Generator, shape: tuple, fs: float) -> np.ndarray
     spectrum = np.fft.rfft(rng.standard_normal(shape), axis=-1)
     f = np.fft.rfftfreq(n, 1 / fs)
     f[0] = f[1]  # avoid dividing by zero at DC
+    # Scaling amplitudes by 1/sqrt(f) gives the noise an approximate 1/f power spectrum.
     spectrum /= np.sqrt(f)
     x = np.fft.irfft(spectrum, n=n, axis=-1)
+    # Normalize the full generated array so amp_range, not noise scale, sets the SSVEP strength.
     return x / x.std()
 
 
@@ -113,7 +121,9 @@ def make_synthetic(
     ch_names = EPOC14 + ["Oz", "POz", "PO3", "PO4", "PO7", "PO8", "Pz", "Cz"]
     gain_map = {"Oz": 1.0, "O1": 0.9, "O2": 0.9, "POz": 0.8, "PO3": 0.7, "PO4": 0.7,
                 "PO7": 0.6, "PO8": 0.6, "P7": 0.35, "P8": 0.35, "Pz": 0.3}
+    # Assign strong simulated responses to posterior channels and weak responses elsewhere.
     gain = np.array([gain_map.get(c, 0.03) for c in ch_names])
+    # Give every class an evenly spaced target frequency in the simulated range.
     freqs = np.linspace(8, 15.8, n_classes)
     n_samples = int(duration_s * fs)
     t = np.arange(n_samples) / fs
@@ -150,8 +160,14 @@ def _load_synthetic_hard(cfg: Config) -> EEGDataset:
 
 
 # --------------------------------------------------------------------------- public datasets (MOABB)
+def _remaining_epoch_latency(epoch_start_s: float, requested_latency_s: float) -> float:
+    """Return the additional crop needed to reach the requested onset delay."""
+    return max(0.0, requested_latency_s - epoch_start_s)
+
+
 def load_moabb(name: str, n_subjects: int, fs_target: int = 128,
-               fmin: float = 3.0, fmax: float = 50.0) -> EEGDataset:
+               fmin: float = 3.0, fmax: float = 50.0,
+               latency_s: float = 0.14) -> EEGDataset:
     """Download (first use) and epoch one of MOABB's SSVEP datasets.
 
     MOABB is imported here, not at the top of the file, so the rest of the
@@ -178,20 +194,21 @@ def load_moabb(name: str, n_subjects: int, fs_target: int = 128,
             freq_labels.append(label)
         except ValueError:
             logger.info("%s: dropping non-frequency class '%s'", name, label)
+    # MOABB may include labels such as rest; only frequency-labelled trials enter the benchmark.
     mask = np.isin(labels, freq_labels)
     X, labels = X[mask], labels[mask]
     subject = np.asarray(meta["subject"])[mask]
 
     ordered = sorted(freq_labels, key=float)
+    # Convert string-frequency labels into compact class IDs following ascending frequency.
     y = np.array([ordered.index(label) for label in labels])
     freqs = np.array([float(label) for label in ordered])
     fs = float(epochs.info["sfreq"])
 
     logger.info("%s: X=%s, %d classes, fs=%s Hz", name, X.shape, len(ordered), fs)
     logger.info("%s channels: %s", name, epochs.ch_names)
-    # MOABB epochs already start after the dataset's own onset offset. If that
-    # offset is >= our latency there is nothing left to skip (latency 0).
-    latency = 0.0 if dataset.interval[0] >= 0.14 else None
+    # Account for the epoch's own start offset so custom latency settings work too.
+    latency = _remaining_epoch_latency(float(dataset.interval[0]), latency_s)
     return EEGDataset(name, X, y, subject, freqs, fs, list(epochs.ch_names), latency_s=latency)
 
 
@@ -200,7 +217,9 @@ def _moabb_loader(moabb_name: str) -> Loader:
 
     def loader(cfg: Config) -> EEGDataset:
         """Download (if needed) and load the MOABB dataset with the run's settings."""
-        return load_moabb(moabb_name, cfg.n_subjects, fs_target=cfg.fs)
+        return load_moabb(
+            moabb_name, cfg.n_subjects, fs_target=cfg.fs, latency_s=cfg.latency_s
+        )
 
     return loader
 

@@ -45,7 +45,9 @@ def _cross_validate(model_name: str, X: np.ndarray, y: np.ndarray, freqs: np.nda
     accuracies = []
     try:
         for train, test in splitter.split(X, y):
+            # Refit a fresh model on each fold so held-out trials never leak into calibration.
             model = make_model(model_name, freqs, fs, len(freqs), cfg)
+            # Keep calibration and inference costs separate for the report.
             t0 = time.time()
             model.fit(X[train], y[train])
             t1 = time.time()
@@ -101,8 +103,16 @@ def run_benchmark(data: EEGDataset, cfg: Config) -> pd.DataFrame:
         X = windows[mask][keep]
         n_targets = len(freqs)
 
+        # Fold count cannot exceed the number of examples in the rarest retained class.
         counts = np.bincount(labels, minlength=n_targets)
-        n_folds = min(cfg.cv_folds, counts[counts > 0].min())
+        missing_classes = np.flatnonzero(counts[:n_targets] == 0)
+        if missing_classes.size:
+            logger.warning(
+                "[skip] %s subject %s: no trials for selected target frequencies %s",
+                data.name, subject, freqs[missing_classes].tolist(),
+            )
+            continue
+        n_folds = min(cfg.cv_folds, counts[:n_targets].min())
         if n_folds < 2:
             logger.warning("[skip] %s subject %s: too few trials per class for cross-validation",
                            data.name, subject)
@@ -116,6 +126,7 @@ def run_benchmark(data: EEGDataset, cfg: Config) -> pd.DataFrame:
                 channels=set_name, n_ch=len(channel_idx[set_name]),
                 window_s=win_s, n_classes=n_targets, n_trials=len(X),
                 acc=cv.acc,
+                # ITR's decision duration includes the configured time to shift gaze.
                 itr=itr_bits_per_min(cv.acc, n_targets, win_s + cfg.gaze_s) if ok else np.nan,
                 fit_s=cv.fit_s, pred_ms_per_trial=1000 * cv.predict_s / max(1, len(X)),
                 error=cv.error,

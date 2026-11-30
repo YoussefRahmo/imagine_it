@@ -37,6 +37,7 @@ class Decoder(Protocol):
 
 def _fb_weights(n_bands: int, a: float = 1.25, b: float = 0.25) -> np.ndarray:
     """Standard FBCCA/FBTRCA sub-band weights: higher bands count less."""
+    # The exponent downweights higher-frequency bands while b keeps their weight nonzero.
     return np.array([k ** (-a) + b for k in range(1, n_bands + 1)])
 
 
@@ -44,6 +45,7 @@ def _fb_weights(n_bands: int, a: float = 1.25, b: float = 0.25) -> np.ndarray:
 def _orthonormal_basis(A: np.ndarray) -> np.ndarray:
     """Orthonormal basis of the (mean-centered) columns of A, via QR."""
     A = A - A.mean(0, keepdims=True)
+    # QR removes redundant directions so later correlations use independent components.
     q, _ = np.linalg.qr(A)
     return q
 
@@ -71,9 +73,11 @@ class CCAClassifier:
     def _references(self, n_samples: int) -> List[np.ndarray]:
         """Orthonormal reference bases for every target (cached per window length)."""
         if n_samples not in self._reference_cache:
+            # Build time coordinates once per window length and reuse them across trials.
             t = np.arange(n_samples) / self.fs
             bases = []
             for f in self.freqs:
+                # Sine/cosine pairs at the fundamental and harmonics encode each target frequency.
                 ref = np.stack(
                     [fn(2 * np.pi * h * f * t)
                      for h in range(1, self.n_harm + 1) for fn in (np.sin, np.cos)],
@@ -90,6 +94,7 @@ class CCAClassifier:
         for i, trial in enumerate(X):
             q_eeg = _orthonormal_basis(trial.T)  # (samples, channels)
             for c, q_ref in enumerate(refs):
+                # The leading singular value is the largest canonical correlation between bases.
                 corr[i, c] = np.linalg.svd(q_eeg.T @ q_ref, compute_uv=False)[0]
         return corr
 
@@ -195,6 +200,7 @@ class FBRiemannClassifier:
         from pyriemann.estimation import Covariances  # lazy: optional dependency
 
         return [
+            # Each target is filtered separately so its covariance emphasizes that frequency.
             Covariances("oas").fit_transform(
                 bandpass(X, self.fs, max(1.0, f - self.half_width), f + self.half_width, order=3)
             )
@@ -203,6 +209,7 @@ class FBRiemannClassifier:
 
     def _features(self, covs: List[np.ndarray]) -> np.ndarray:
         """Map covariances to the tangent space and join all bands into one feature matrix."""
+        # Concatenate per-frequency tangent features so the classifier sees every target band.
         return np.hstack([ts.transform(c) for ts, c in zip(self._tangent_spaces, covs)])
 
     def fit(self, X: np.ndarray, y: np.ndarray) -> "FBRiemannClassifier":
@@ -353,6 +360,7 @@ class EEGNetClassifier:
 
         torch.manual_seed(self.seed)
         self._device = "cuda" if torch.cuda.is_available() else "cpu"
+        # Convert normalized EEG arrays into the tensor shapes and label dtype expected by PyTorch.
         inputs = torch.tensor(self._prepare(X))
         targets = torch.tensor(y, dtype=torch.long)
         self._net = self._build_network(X.shape[1], X.shape[2]).to(self._device)
@@ -361,6 +369,7 @@ class EEGNetClassifier:
 
         for _ in range(self.epochs):
             self._net.train()
+            # Shuffle each epoch so mini-batches do not preserve class or recording order.
             order = torch.randperm(len(inputs))
             for start in range(0, len(inputs), self.batch_size):
                 batch = order[start:start + self.batch_size]
@@ -368,6 +377,7 @@ class EEGNetClassifier:
                     continue
                 optimizer.zero_grad()
                 loss = loss_fn(self._net(inputs[batch].to(self._device)), targets[batch].to(self._device))
+                # Backpropagate the batch loss and update the network parameters.
                 loss.backward()
                 optimizer.step()
         return self
@@ -379,6 +389,7 @@ class EEGNetClassifier:
         self._net.eval()
         inputs = torch.tensor(self._prepare(X))
         outputs = []
+        # Disable gradient tracking and batch predictions to bound inference memory use.
         with torch.no_grad():
             for start in range(0, len(inputs), 128):
                 logits = self._net(inputs[start:start + 128].to(self._device))
@@ -441,4 +452,5 @@ def make_model(name: str, freqs: np.ndarray, fs: float, n_classes: int, cfg: Con
     """Create a fresh untrained model by name."""
     if name not in MODEL_BUILDERS:
         raise ValueError(f"unknown model '{name}'. Available: {sorted(MODEL_BUILDERS)}")
+    # Builders keep model-specific constructor details out of the benchmark loop.
     return MODEL_BUILDERS[name](freqs, fs, n_classes, cfg)

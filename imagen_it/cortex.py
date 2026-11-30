@@ -69,11 +69,13 @@ def parse_eeg_sample(
             f"Malformed Cortex EEG sample: expected {len(columns)} values, received {len(values)}"
         )
 
+    # Cortex chooses the stream's column order; resolve names instead of assuming positions.
     column_names = [str(column).upper() for column in columns]
     if len(set(column_names)) != len(column_names):
         raise CortexError("Cortex returned duplicate EEG stream column names")
     indices = {name: index for index, name in enumerate(column_names)}
 
+    # Counters and interpolation flags are required alongside the requested EEG channels.
     required = ["COUNTER", "INTERPOLATED", *[name.upper() for name in channels]]
     missing = [name for name in required if name not in indices]
     if missing:
@@ -164,6 +166,7 @@ class CortexClient:
         finally:
             self._pending.pop(request_id, None)
             if future.done() and not future.cancelled():
+                # Retrieve a completed exception so timeouts/reader failures do not warn as unhandled.
                 future.exception()
 
         if "error" in response:
@@ -205,12 +208,14 @@ class CortexClient:
 
                 if "warning" in message:
                     logger.warning("Cortex warning: %s", str(message["warning"]))
+                # JSON-RPC replies carry an ID; stream notifications do not.
                 request_id = message.get("id")
                 if isinstance(request_id, int):
                     future = self._pending.get(request_id)
                     if future is not None and not future.done():
                         future.set_result(message)
                 elif "eeg" in message:
+                    # Preserve EEG notifications for the capture loop while requests are in flight.
                     self._eeg_messages.put_nowait(message)
                 elif "error" in message:
                     logger.error("Unsolicited Cortex error: %s", str(message["error"]))

@@ -9,7 +9,7 @@ import pytest
 
 from imagen_it.config import EPOC14
 from imagen_it.cortex import CortexClient, CortexError, parse_eeg_sample
-from imagen_it.live_epoc import choose_epoc_headset, save_raw_capture
+from imagen_it.live_epoc import _validate_args, build_parser, choose_epoc_headset, save_raw_capture
 from imagen_it.models import CCAClassifier
 
 
@@ -114,6 +114,30 @@ def test_choose_epoc_headset_requires_connected_full_sensor_set():
     assert choose_epoc_headset([headset])["id"] == "EPOC-123"
     with pytest.raises(CortexError, match="No connected headset"):
         choose_epoc_headset([{**headset, "status": "discovered"}])
+
+
+@pytest.mark.parametrize(
+    ("option", "value", "frequency_value"),
+    [
+        ("--window-s", "nan", None),
+        ("--decision-interval-s", "inf", None),
+        ("--duration-s", "nan", None),
+        (None, None, "nan"),
+        (None, None, "inf"),
+    ],
+)
+def test_capture_validation_rejects_non_finite_values(
+    option: Optional[str], value: Optional[str], frequency_value: Optional[str], tmp_path: Path
+):
+    """NaN and infinity are rejected before Cortex setup or capture starts."""
+    frequency_values = [frequency_value or "8", "10"]
+    argv = ["--frequencies", *frequency_values, "--output", str(tmp_path / "capture.npz")]
+    if option is not None and value is not None:
+        argv.extend([option, value])
+    args = build_parser().parse_args(argv)
+
+    with pytest.raises(ValueError, match="finite and positive"):
+        _validate_args(args)
 
 
 def test_raw_capture_saves_continuous_samples_without_trial_labels(tmp_path: Path):

@@ -1,0 +1,182 @@
+# Visual Mental-Imagery EEG System Requirements
+
+**Status:** Draft for review  
+**Version:** 0.1  
+**Purpose:** Establish an agreed, testable target before implementing the
+Muse 2 visual mental-imagery workflow.
+
+## 1. Project summary
+
+The system will record EEG while a participant imagines one item from a
+predefined set of visual categories. It will train and evaluate a classifier
+on labeled trials, then use a live prediction to select and display an image
+mapped to the predicted category.
+
+The initial product is a **closed-set classifier with image lookup**. It will
+not reconstruct arbitrary images, read unrestricted thoughts, or be presented
+as a clinical or diagnostic system.
+
+## 2. Scope
+
+### In scope
+
+- Muse 2 EEG acquisition.
+- A controlled, cued mental-imagery collection protocol.
+- Labeled, session-aware EEG datasets.
+- Signal quality checks and reproducible preprocessing.
+- Model training, evaluation, and saved model metadata.
+- Live classification among configured categories.
+- Display of a stored image associated with the predicted category.
+- Reports that make the evaluation method and limitations visible.
+
+### Out of scope for the first release
+
+- Generating a novel image from EEG.
+- Decoding arbitrary objects, scenes, sentences, or private thoughts.
+- Clinical diagnosis, treatment, or safety-critical use.
+- Claiming that performance generalizes to new people unless tested on people
+  held out from training.
+- Treating existing SSVEP flicker datasets as visual-imagery training data.
+
+## 3. Definitions
+
+- **Class/category:** One configured target such as `table`, `vase`, or
+  `flower`.
+- **Trial:** A defined task interval with a recorded cue, imagery period, and
+  label.
+- **Session:** A separate recording visit or recording block, identified so it
+  can be kept wholly in training or evaluation.
+- **Closed-set prediction:** A choice among categories represented in the
+  trained model. It does not imply recognition of categories outside that set.
+- **Abstention:** The system reports that it cannot make a sufficiently
+  confident prediction rather than forcing a category.
+
+## 4. Assumptions and constraints
+
+1. The initial headset is Muse 2, nominally providing TP9, AF7, AF8, and TP10
+   at 256 Hz through the selected acquisition API. The software must query and
+   record the actual board configuration rather than silently assuming it.
+2. The first model is intended to be **participant-specific**. Cross-person
+   generalization is a separate research objective.
+3. Each category will have multiple labeled trials, and each category maps to
+   one or more user-supplied output images.
+4. An experimenter or approved protocol supplies the cue. During the imagery
+   interval, the participant should not be looking at the target image; cue
+   timing and visual presentation must be finalized during protocol design.
+5. There is no known compatible, ready-to-use dataset in this project with
+   Muse 2 signals labeled by imagined object. Required data must be collected
+   or sourced and independently checked.
+6. Muse 2's limited channel coverage may not contain features that reliably
+   distinguish the selected imagined categories. Scientific feasibility is
+   not guaranteed by successful software implementation.
+
+## 5. Functional requirements
+
+Requirements marked **MUST** are required for the initial usable release.
+**SHOULD** requirements may be deferred with a documented reason.
+
+| ID | Priority | Requirement | Acceptance evidence |
+|---|---|---|---|
+| FR-01 | MUST | The operator can define a finite set of category IDs, human-readable names, and output image paths without editing model code. | A valid manifest loads; duplicate IDs, missing images, and invalid paths produce clear errors. |
+| FR-02 | MUST | The acquisition workflow can connect to a Muse 2, report connection status and actual EEG channels/sample rate, and report connection failures explicitly. | Hardware integration test or documented device test shows the reported board and channels; unavailable hardware produces a clear non-success result. |
+| FR-03 | MUST | A collection session can run a configured number of labeled imagery trials per category with defined cue, imagery, and inter-trial timing. | A simulated or device-backed run records the configured trial count, labels, and timing for every trial. |
+| FR-04 | MUST | Trial order can be randomized or counterbalanced according to the selected protocol, and the order/seed is recorded. | Repeating a run with the same seed reproduces the schedule; a different seed can produce a different schedule. |
+| FR-05 | MUST | Each trial records its category label, participant/session identifiers, event times or sample indices, channel names, sampling rate, and relevant protocol/configuration metadata. | A saved dataset can be reopened and its metadata and trial alignment verified. |
+| FR-06 | MUST | Raw recordings are retained separately from derived/filtered data; data-quality problems such as missing samples or invalid channels are surfaced and flagged. | Tests verify raw data is not overwritten and injected data gaps or invalid channel layouts are flagged or rejected. |
+| FR-07 | MUST | The system validates datasets before training, including array dimensions, labels, class coverage, finite values, sample rate, and channel consistency. | Invalid fixtures fail with actionable errors; valid fixtures load successfully. |
+| FR-08 | MUST | Preprocessing is explicit, reproducible, and identical between training and inference; its parameters are saved with the model. | A saved model reloads its preprocessing configuration and produces the same predictions for the same input. |
+| FR-09 | MUST | The operator can train a model using only the configured training data and save the model together with class mapping, input shape, preprocessing, and software/configuration metadata. | A saved model can be loaded in a fresh process and correctly maps output indices back to category IDs. |
+| FR-10 | MUST | Evaluation keeps complete sessions out of training for the primary within-participant generalization result. Cross-person results, if implemented, must hold out complete participants. | The evaluation report identifies train/test session or participant IDs and tests prove there is no overlap. If the dataset lacks enough sessions, evaluation reports that limitation rather than silently using a leaky split. |
+| FR-11 | MUST | Evaluation reports balanced accuracy, per-class results, confusion matrix, class counts, chance baseline, split definition, and uncertainty where estimable. | A report generated from a known fixture contains all required fields and identifies the evaluation split. |
+| FR-12 | MUST | Live prediction accepts only data matching the model's required channels, sampling rate, and window shape; incompatible input fails explicitly. | Tests cover valid input and mismatched channels/rate/window cases. |
+| FR-13 | MUST | The live workflow displays the stored image mapped to a predicted category and identifies the category to the operator. It must not describe image lookup as image generation. | An end-to-end test with a mock classifier selects the expected mapped image and category. |
+| FR-14 | MUST | The live workflow supports abstention when confidence is below a configured threshold, rather than always showing a potentially misleading class result. | A low-confidence fixture yields an abstention state and does not report a confident class. |
+| FR-15 | SHOULD | The project provides a simple baseline model alongside the selected deep-learning approach so the deep model's value can be assessed. | Evaluation reports both methods on the same held-out split, or documents why one is unavailable. |
+| FR-16 | MUST | Collection, training, evaluation, and prediction runs record enough configuration and software-version information to reproduce or explain the run. | A run record contains the dataset/model identifiers, parameters, random seeds where used, and version information. |
+| FR-17 | MUST | User-facing commands and reports distinguish a software success (the pipeline ran) from scientific success (the model generalizes). | Documentation and output labels make no accuracy or feasibility claim unless supported by the held-out evaluation. |
+
+## 6. Non-functional requirements
+
+| ID | Priority | Requirement | Acceptance evidence |
+|---|---|---|---|
+| NFR-01 | MUST | **Scientific validity:** Primary evaluation must prevent trial/session leakage and show class imbalance and chance performance. | Evaluation tests and report satisfy FR-10 and FR-11. |
+| NFR-02 | MUST | **Data privacy:** EEG is treated as sensitive personal data. It is stored locally by default, uses participant codes rather than names in routine filenames/reports, and is not uploaded without explicit authorization. | Review confirms no automatic external upload and that participant names are not required in the data schema. |
+| NFR-03 | MUST | **Consent and ethics:** Data collection must be used only under the institution's applicable consent and ethics process. The software must not imply that consent or ethics approval is supplied by the code. | Collection documentation identifies the operator's responsibility and required approvals before collecting research-participant data. |
+| NFR-04 | MUST | **Reliability:** Hardware disconnects, incomplete trials, malformed files, and model-load errors must be visible; they must not be silently converted into successful results. | Tests inject representative failures and verify explicit error/status behavior and resource cleanup. |
+| NFR-05 | MUST | **Data integrity:** Raw input and derived datasets must be distinguishable, with acquisition and preprocessing metadata sufficient to trace how a model's input was produced. | Dataset inspection provides the raw/derived status and processing configuration. |
+| NFR-06 | MUST | **Reproducibility:** Training/evaluation randomness and configuration are recorded; a documented environment setup is available. | Re-running a deterministic test fixture with the same seed/configuration yields the same split and equivalent metrics within defined numeric tolerance. |
+| NFR-07 | MUST | **Maintainability:** Acquisition, experiment protocol, dataset handling, modeling, and presentation code must remain separable so each part can be tested and changed independently. | Automated tests can exercise acquisition and data/model components independently, without requiring a physical headset for every test. |
+| NFR-08 | MUST | **Usability:** An operator can follow the collection and live-prediction instructions without needing to infer trial timing, data location, or failure state. | A new operator completes a documented test run using the instructions and can identify incomplete/failed runs. |
+| NFR-09 | MUST | **Compatibility:** The supported OS, Python version, Muse 2 connection method, and dependency versions are documented and tested. | A clean supported environment can install dependencies and pass automated tests; physical hardware support is recorded separately. |
+| NFR-10 | MUST | **Performance transparency:** Acquisition loss, processing time, prediction-window duration, and end-to-end latency are measured and reported during validation. No real-time latency target is claimed before measuring the selected pipeline and hardware. | A validation run records these measurements; a target is agreed and added before release if a specific response-time promise is required. |
+| NFR-11 | SHOULD | **Extensibility:** Adding a category or changing its output image should not require changing model architecture code. | A new valid manifest entry is accepted and appears in data/model label mapping without source edits. |
+
+## 7. Acceptance gates and definition of done
+
+The project has two distinct kinds of success:
+
+1. **Software acceptance:** The supported workflow can acquire or load data,
+   validate it, train/evaluate a model, save/load the model, and make/display a
+   prediction while meeting the functional and non-functional requirements.
+2. **Research feasibility:** On a protocol agreed in advance, the model
+   performs meaningfully above the chance baseline on sessions not used for
+   training, with uncertainty and per-class performance reported.
+
+The second gate must not be replaced by a successful demo on training data.
+The advisor/research team must agree on the minimum useful score, confidence
+interval/statistical criterion, number of sessions/participants, and intended
+generalization claim **before** the confirmatory data is collected. Those
+values are deliberately marked TBD rather than invented here. If the research
+gate is not met, the software can still be technically complete, but the
+project must report that the selected setup did not demonstrate reliable
+decoding.
+
+## 8. Suggested lifecycle
+
+### Recommended approach: stage-gated waterfall with an early feasibility spike
+
+A strict, one-pass waterfall is risky for this project: the key signal and
+model assumptions are empirical, and failure discovered only after full
+implementation would be expensive. A stage-gated waterfall is still a good
+fit for agreeing scope and producing reviewable deliverables, provided the
+highest-risk acquisition/feasibility question is tested early and phases can
+return to requirements or design when evidence requires it.
+
+| Phase | Deliverable | Exit gate |
+|---|---|---|
+| 0. Feasibility and research protocol | Confirmed target classes, Muse 2 connection test, cue/timing protocol draft, risks, and research/ethics constraints. | Advisor agrees the question and pilot are worth testing; no claim that classification is already feasible. |
+| 1. Requirements | Reviewed and approved version of this document, including class set, operating platform, target user, privacy, and scientific success criteria. | Open decisions are resolved or assigned an owner/date. |
+| 2. System and experiment design | Architecture, trial protocol, data schema, image manifest, preprocessing plan, evaluation split, and UI workflow. | Design review checks every MUST requirement has a planned implementation and test. |
+| 3. Vertical prototype / pilot | Minimal Muse 2 capture, labeled pilot data, quality checks, and baseline evaluation on held-out sessions. | Data can be recorded/reloaded without silent loss; feasibility evidence is reviewed before scaling collection. |
+| 4. Full implementation | Collection, dataset validation, training, session-aware evaluation, model persistence, live prediction, image lookup, and reports. | Requirement-to-test traceability is complete; automated and integration tests pass. |
+| 5. Verification and validation | System test report, operator trial, hardware test, measured latency/data quality, and research evaluation. | Software requirements pass; scientific claims match held-out evidence and limitations are documented. |
+| 6. Release and maintenance | Versioned release, setup guide, known limitations, data handling guidance, and change log. | A clean installation reproduces the documented workflow. |
+
+At each gate, changes prompted by evidence should be handled as controlled
+updates to requirements/design, rather than hidden scope changes. If the pilot
+shows the Muse 2 montage or protocol cannot support the research target, the
+team should revisit the sensor, task, or claim before investing in full
+implementation.
+
+## 9. Decisions to resolve before implementation
+
+1. What exact categories and how many categories are in the first experiment?
+2. Is the first release personalized to one participant, or must it generalize
+   to unseen participants? The recommended first target is personalized,
+   session-held-out performance.
+3. Who gives the cue, what imagery duration/rest duration is used, and how are
+   visual, auditory, eye-movement, and muscle artifacts controlled?
+4. How many sessions and trials per category are feasible, and what is the
+   participant recruitment plan?
+5. What minimum held-out performance and uncertainty criterion would count as
+   useful to the research team?
+6. What operating system, connection path, and deployment environment must be
+   supported?
+7. Where will research data be stored, who can access it, how long is it kept,
+   and what consent/ethics approvals apply?
+8. Should the output be one fixed picture per category, or should each
+   category map to a selectable set of pictures?
+
+Until these decisions are approved, implementation should use configurable
+values and synthetic/mock data for software tests, and must not present any
+model score as evidence of real Muse 2 imagery performance.

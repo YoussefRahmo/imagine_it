@@ -3,8 +3,8 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# Check both package code and the command-line entry point, plus test helpers.
-SOURCE_FILES = sorted(ROOT.glob("imagen_it/*.py")) + [ROOT / "run.py"] + sorted(ROOT.glob("tests/*.py"))
+# Check active package code and test helpers.
+SOURCE_FILES = sorted(ROOT.glob("imagen_it/**/*.py")) + sorted(ROOT.glob("tests/*.py"))
 
 
 def find_undocumented(path: Path) -> list:

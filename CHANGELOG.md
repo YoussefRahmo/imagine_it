@@ -24,6 +24,8 @@
   new-feature imagination results.
 - Added a tag/content guard and tests so confirmatory data access fails until
   `analysis-plan-v1` contains the unchanged locked plan.
+- Committed the plan as `79fa3da` and created the `analysis-plan-v1` tag before
+  any confirmatory EEG access; advisor approval is still pending.
 - Updated `docs/requirements.md` model choices and listed those revisions
   under its `Needs advisor review` section; the previous pilot's evaluation
   rules remain unchanged.

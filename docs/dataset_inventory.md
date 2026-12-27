@@ -49,11 +49,16 @@ space.
 
 ## Local files and development boundary
 
-The local download contains event files for `sub-03/ses-03`,
-`sub-015/ses-01`, and `sub-015/ses-02`. Only `sub-03/ses-03` has local
-preprocessed FIF files. The three local raw EEGLAB `.set` files have no
-matching `.fdt` companion. Stage 0 verified exact event `sample = onset *
-1024` alignment for all 665, 922, and 923 rows in those three event files.
+At the time of the initial inventory, local event files existed for
+`sub-03/ses-03`, `sub-015/ses-01`, and `sub-015/ses-02`, and only
+`sub-03/ses-03` had local preprocessed FIF files. The subsequent
+development-only download added `sub-010/ses-01` and `sub-018/ses-01` and
+their preprocessed FIF files. Development caches have now been built for all
+five fixed development sessions. Event sample/onset alignment and
+BIDS-to-FIF annotation labels/onsets were checked for those sessions. No
+confirmatory EEG or caches have been accessed. Raw EEGLAB `.set` files are
+not used by the time-domain pipeline; some have no matching `.fdt`
+companion.
 
 The fixed split is stored in `configs/participant_split.json`:
 

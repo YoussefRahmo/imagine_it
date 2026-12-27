@@ -53,7 +53,7 @@ derivative. The demo does not run a new raw-signal artifact-removal pipeline.
 The separate device-profile preprocessing utilities are prototype scaffolding
 and are not used to produce the primary-demo metrics.
 
-## Current real-data result
+## Earlier real-data pilot result
 
 The current run uses `sub-03`, `ses-03`, and the ds004306 v1.0.1 snapshot.
 It uses the same band-power/logistic-regression baseline for both tasks, with
@@ -113,12 +113,56 @@ dataset's own README says 13 participants. The OpenNeuro v1.0.1 file tree has
 12 participant folders and 15 event sessions, matching Wilson et al.'s
 12-participant, 15-session report; the dataset README appears stale. The
 remote inventory lists event and preprocessed FIF coverage by participant in
-[`docs/dataset_inventory.md`](./docs/dataset_inventory.md). Locally there are
-event files for two participant directories and three sessions, but the only
-preprocessed EEG derivative is sub-03/ses-03. All three locally present raw
-`.set` files lack their referenced `.fdt` companion. In all three local event
-tables, every reported event sample exactly matches onset multiplied by the
-1024 Hz recording rate.
+[`docs/dataset_inventory.md`](./docs/dataset_inventory.md). The initial pilot
+download included only sub-03/ses-03; the later development-only download
+includes the five sessions listed in the time-domain preflight below. Raw
+`.set` files are not used, and missing `.fdt` companions do not affect the
+preprocessed-FIF workflow. Event sample values in the audited development
+tables exactly match onset multiplied by the 1024 Hz recording rate.
+
+## Locked time-domain development preflight
+
+This is a separate, later-stage analysis using only the fixed development
+participants: `sub-03/ses-03`, `sub-010/ses-01`, both sessions of `sub-015`,
+and `sub-018/ses-01`. It uses real OpenNeuro ds004306 v1.0.1 EEG only; no
+synthetic analysis data are used. Each cached perception epoch contains
+124 EEG channels and 225 samples from -0.5 to 3.0 seconds at 64 Hz. The
+prespecified posterior selection contains 39 channels.
+
+Before category decoding, the locked plan requires pre-stimulus category
+decoding near chance and paired pre-stimulus-versus-stimulus discrimination
+to be near-perfect. The development checks currently report:
+
+| Participant/session | Baseline category balanced accuracy | Shuffled-label null mean | Baseline vs stimulus balanced accuracy |
+|---|---:|---:|---:|
+| sub-03/ses-03 | 0.403 | 0.332 | 0.767 |
+| sub-010/ses-01 | 0.384 | 0.336 | 0.803 |
+| sub-015/ses-01 | 0.409 | 0.330 | 0.940 |
+| sub-015/ses-02 | 0.269 | 0.337 | 0.847 |
+| sub-018/ses-01 | 0.411 | 0.336 | 0.550 |
+
+Baseline-category scores are generally near the three-class chance level of
+0.333, though sub-015/ses-02 is lower (0.269); shuffled-label null means are
+0.330-0.337. However, the baseline-versus-stimulus control is inconsistent
+and substantially below the plan's qualitative near-perfect expectation in
+four sessions. Audits found finite cached EEG,
+124 unique channels with consistent channel order, 39 posterior channels,
+exact BIDS event sample/onset alignment, and matching pictorial labels and
+onsets in the BIDS event tables and FIF annotations (maximum difference
+0.0000005 seconds). The FIF annotations contain no BAD/EDGE markers. The
+source headers report 1024 Hz, 1 Hz high-pass, and 512 Hz low-pass; the
+analysis applies a 30 Hz low-pass and resamples to 64 Hz. These checks did not
+identify a timing, epoch-length, channel-order, or annotation mismatch, so
+the cause of the weak control remains unresolved.
+
+**The locked H1 category search has not been run.** No development group gate,
+time-resolved category result, imagination analysis, or confirmatory EEG
+analysis exists. The analysis command now defaults to saving and reporting
+sanity checks only. Do not pass
+`--sanity-checks-reviewed-and-passed` unless the controls have been diagnosed
+and judged acceptable under the locked plan. The failed preflight is not
+evidence that category decoding is impossible; it means this fixed round
+cannot proceed responsibly until the control issue is resolved.
 
 ### How to read the figure
 
@@ -228,6 +272,17 @@ Reproduce the Stage 0 event audit and legacy-split shuffled-label diagnostic:
 ```powershell
 .\.venv\Scripts\python.exe -m imagen_it.visual_imagery.stage0_diagnostics --permutations 199 --seed 7
 ```
+
+Run the locked time-domain development sanity preflight (no H1 search):
+
+```powershell
+.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.time_domain_analysis --repository-root .
+```
+
+This writes `results/time_domain/development_sanity_checks.json`. The optional
+`--sanity-checks-reviewed-and-passed` flag is an explicit manual acknowledgment
+required before the H1 search; it is not appropriate while the checks above
+remain unresolved.
 
 Useful options include:
 

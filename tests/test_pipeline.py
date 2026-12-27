@@ -13,10 +13,13 @@ import pytest
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import balanced_accuracy_score
 
+from imagen_it.visual_imagery import time_domain_analysis
 from imagen_it.visual_imagery.adapters import MockAcquisition
 from imagen_it.visual_imagery.devices import load_profiles, select_profile_channels
 from imagen_it.visual_imagery.evaluation import (
+    _time_block_splits,
     balanced_contiguous_splits,
+    balanced_training_indices,
     grouped_accuracy,
     nested_contiguous_splits,
 )
@@ -399,22 +402,59 @@ def test_nested_contiguous_splits_keep_all_inner_data_inside_outer_training() ->
         seed=31,
     )
 
-    for outer_train, outer_test, inner_folds in folds:
+    outer_details = _time_block_splits(
+        labels,
+        n_splits=3,
+        min_test_per_class=5,
+        gap_trials=5,
+        seed=31,
+    )
+    for outer_index, (outer_train, outer_test, inner_folds) in enumerate(folds):
+        detail_train, detail_test, block_start, block_end = outer_details[outer_index]
+        assert np.array_equal(outer_train, detail_train)
+        assert np.array_equal(outer_test, detail_test)
         assert len(inner_folds) >= 2
-        assert np.array_equal(outer_test, np.arange(outer_test.min(), outer_test.max() + 1))
         outer_gap = np.arange(
-            max(0, outer_test.min() - 5),
-            min(labels.size, outer_test.max() + 6),
+            max(0, block_start - 5),
+            min(labels.size, block_end + 6),
         )
-        for inner_train, inner_test in inner_folds:
+        assert np.setdiff1d(outer_test, np.arange(block_start, block_end + 1)).size == 0
+        assert np.intersect1d(outer_train, outer_gap).size == 0
+        inner_details = _time_block_splits(
+            labels[outer_train],
+            n_splits=5,
+            min_test_per_class=2,
+            gap_trials=5,
+            seed=1031 + outer_index,
+            original_indices=outer_train,
+            allow_discontinuous_blocks=True,
+        )
+        assert len(inner_folds) == len(inner_details)
+        for (inner_train, inner_test), (detail_inner_train, detail_inner_test, start, end) in zip(
+            inner_folds, inner_details
+        ):
+            assert np.array_equal(inner_train, detail_inner_train)
+            assert np.array_equal(inner_test, detail_inner_test)
             assert np.setdiff1d(inner_train, outer_train).size == 0
             assert np.setdiff1d(inner_test, outer_train).size == 0
             assert np.intersect1d(inner_train, outer_test).size == 0
             assert np.intersect1d(inner_test, outer_test).size == 0
-            assert np.intersect1d(inner_train, outer_gap).size == 0
-            assert np.intersect1d(inner_test, outer_gap).size == 0
-            assert np.array_equal(inner_test, np.arange(inner_test.min(), inner_test.max() + 1))
-            train_counts = np.unique(labels[inner_train], return_counts=True)[1]
+            inner_gap = np.arange(max(0, start - 5), min(labels.size, end + 6))
+            assert np.intersect1d(inner_train, inner_gap).size == 0
+            assert np.setdiff1d(inner_test, np.arange(start, end + 1)).size == 0
+            assert np.setdiff1d(np.arange(start, end + 1), outer_train).size == 0
+            balanced_train = balanced_training_indices(
+                labels,
+                inner_train,
+                seed=43 + outer_index,
+            )
+            repeated_train = balanced_training_indices(
+                labels,
+                inner_train,
+                seed=43 + outer_index,
+            )
+            assert np.array_equal(balanced_train, repeated_train)
+            train_counts = np.unique(labels[balanced_train], return_counts=True)[1]
             test_counts = np.unique(labels[inner_test], return_counts=True)[1]
             assert len(set(train_counts.tolist())) == 1
             assert len(set(test_counts.tolist())) == 1
@@ -530,3 +570,87 @@ def test_held_out_prediction_figure_is_saved(tmp_path: Path) -> None:
 
     assert output.is_file()
     assert output.stat().st_size > 0
+
+
+def test_time_domain_analysis_stops_after_sanity_preflight_by_default(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The H1 search cannot run until sanity checks are explicitly reviewed."""
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    split_path = tmp_path / "participant_split.json"
+    split_path.write_text(
+        json.dumps(
+            {
+                "development": ["sub-03"],
+                "confirmatory": ["sub-08"],
+                "seed": 42,
+            }
+        ),
+        encoding="utf-8",
+    )
+    cache = type(
+        "CacheStub",
+        (),
+        {"participant": "sub-03", "session": "ses-03", "channel_names": ("O1",)},
+    )()
+
+    def allow_lock_check(_: Path) -> None:
+        """Avoid requiring a temporary Git repository in this unit test."""
+
+    def prepare_cache(*args: object) -> object:
+        """Return one session cache without reading source EEG."""
+        return cache
+
+    def report_baseline_category(*args: object) -> dict[str, float]:
+        """Provide a compact fake baseline-category diagnostic."""
+        return {"balanced_accuracy": 0.4}
+
+    def report_baseline_stimulus(*args: object) -> dict[str, float]:
+        """Provide a compact fake baseline-versus-stimulus diagnostic."""
+        return {"balanced_accuracy": 0.55}
+
+    def unexpected_h1_search(*args: object, **kwargs: object) -> None:
+        """Fail if the category search bypasses the preflight review."""
+        pytest.fail("H1 search ran before sanity review")
+
+    monkeypatch.setattr(
+        time_domain_analysis,
+        "require_analysis_plan_lock",
+        allow_lock_check,
+    )
+    monkeypatch.setattr(
+        time_domain_analysis,
+        "_prepare_session",
+        prepare_cache,
+    )
+    monkeypatch.setattr(
+        time_domain_analysis,
+        "_baseline_category_check",
+        report_baseline_category,
+    )
+    monkeypatch.setattr(
+        time_domain_analysis,
+        "_baseline_vs_stimulus_check",
+        report_baseline_stimulus,
+    )
+    monkeypatch.setattr(
+        time_domain_analysis,
+        "_evaluate_session",
+        unexpected_h1_search,
+    )
+
+    report = time_domain_analysis.run_development_analysis(
+        repository,
+        participant_split_path=split_path,
+        dataset_root=tmp_path / "dataset",
+        cache_dir=tmp_path / "cache",
+        results_dir=tmp_path / "results",
+    )
+
+    assert report["h1_search_run"] is False
+    assert report["sanity_checks_reviewed_and_passed"] is False
+    assert report["confirmatory_data_accessed"] is False
+    assert (tmp_path / "results" / "development_sanity_checks.json").is_file()
+    assert not (tmp_path / "results" / "development_results.json").exists()

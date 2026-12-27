@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-27 - Development preflight and H1 safety gate
+
+- Cached complete real-data perception and imagination epochs for the five
+  fixed development sessions; verified matching BIDS/FIF pictorial events,
+  finite epochs, consistent 124-channel order, and 39 posterior channels.
+- Ran the two locked perception sanity checks. Baseline-category scores were
+  generally near chance, with shuffled-label null means of 0.330-0.337.
+  Baseline-versus-stimulus scores ranged from 0.550 to 0.940 and did not meet
+  the plan's qualitative near-perfect expectation consistently.
+- Audited event sample/onset alignment, FIF annotations, channel order,
+  epoch lengths, and source filter metadata. No timing, annotation, or
+  channel-order mismatch explained the weak binary control.
+- Changed the time-domain runner to save a sanity preflight and stop by
+  default. The fixed H1 search requires an explicit manual acknowledgment
+  after review; no H1, imagination, or confirmatory analysis was run.
+- Updated the README with the exact development checks, interpretation,
+  missing results, and safe command sequence. The tagged analysis plan was
+  not changed.
+- Warning-strict test suite: 22 passed; `git diff --check` passed.
+
 ## 2026-12-27 - Participant split and locked perception-control protocol
 
 - Reconciled `participants.tsv` (12 IDs), the local README claim (13),

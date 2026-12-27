@@ -1,230 +1,276 @@
-# Imagine_it: Primary-Dataset EEG-to-Image Demo
+# Imagine_it: Real-Data EEG-to-Image Lookup Demo
 
-Imagine_it is a research prototype for closed-set visual-imagery EEG
-classification. The immediate goal is a no-headset demonstration using real
-EEG from the primary public dataset: predict one known class, then show a
-representative stored dataset image for that class.
+Imagine_it is a research prototype that takes a labeled EEG trial from the
+public OpenNeuro `ds004306` dataset, predicts one of three known categories
+(penguin, guitar, or flower), and displays a stored dataset image from the
+predicted category. The main demonstration runs without a headset by using
+the dataset's recorded EEG.
 
-This project is **not** image reconstruction or unrestricted thought reading.
-A result only means that the tested EEG patterns were associated with the
-prompted classes under the reported evaluation split.
+This is **closed-set classification followed by image lookup**. It is not
+image reconstruction, unrestricted thought reading, or evidence that EEG can
+reliably identify what a person imagines. A successful software run only
+means the pipeline completed; scientific usefulness depends on held-out
+results, and the current result does not show reliable above-chance decoding.
 
-## Current status
+## Important: which data are used
 
-The repository includes:
+- **The demonstration and the scores reported below use real ds004306 data.**
+  The EEG, event labels, and representative images come from the public
+  dataset. The demo does not use synthetic EEG, labels, trials, or stimulus
+  images.
+- Synthetic EEG is present only in `MockAcquisition` and small unit-test
+  fixtures. These support software testing without downloading the dataset or
+  connecting a device. They are not called by the primary-dataset demo and
+  are never used to calculate the reported real-data result.
+- `data/` and `results/` are ignored by Git. Downloaded participant data and
+  generated figures stay local unless you deliberately share them.
 
-- a common MNE `Raw`-style adapter interface;
-- a hardware-free mock acquisition adapter;
-- YAML device profiles for 4, 5, 8, 14, 19, 32, and 124-channel setups;
-- profile-driven resampling, filtering, notch filtering, and reference handling;
-- synthetic band-power feature extraction;
-- leave-one-group-out evaluation scaffolding;
-- closed-set predicted-class-to-stored-image lookup;
-- ds004306 event and subject verification tools;
-- an end-to-end primary-dataset demo that loads preprocessed EEG, runs
-  grouped out-of-fold predictions, and creates an EEG-plus-image figure.
+## What happens in the demo
 
-The demo is exploratory and does not establish generalization. The dataset's
-BIDS event labels identify class and complexity, but not unique picture IDs;
-therefore the current group split cannot guarantee that repeated pictures are
-kept in one fold. Cross-participant/session evaluation, model comparison, and
-time-resolved analysis remain future work.
+The primary workflow is:
 
-The semantic 3-class task here is different from simply distinguishing
-imagination from perception. It is a baseline for mapping EEG to the dataset's
-object categories, not evidence that this project outperforms the dataset
-authors' results; a fair comparison requires matching their split and metrics.
+1. Read one participant/session's BIDS event table and the authors'
+   preprocessed EEG FIF derivative.
+2. Keep pictorial events for the selected task (`imagination` or
+   `perception`) and the three configured classes.
+3. Use each event onset to extract a four-second EEG epoch. The demo resamples
+   these epochs to 256 Hz.
+4. Calculate log power in four frequency bands (delta 1-4 Hz, theta 4-8 Hz,
+   alpha 8-13 Hz, beta 13-30 Hz) for each channel.
+5. Fit a standard scaler and regularized logistic-regression classifier
+   inside grouped cross-validation folds, then create one out-of-fold
+   prediction per trial.
+6. Compare balanced accuracy with a group-level label-permutation test.
+7. Select a representative original dataset image for the predicted class and
+   plot it next to the held-out EEG example. This is a **class-level lookup**,
+   not recovery of the particular picture seen or imagined.
 
-The requirements draft is in
-[docs/requirements.md](docs/requirements.md). It is awaiting advisor review.
-All completed and known-incomplete changes are tracked in
-[CHANGELOG.md](CHANGELOG.md).
+The EEG supplied to this workflow is already an author-preprocessed
+derivative. The demo does not run a new raw-signal artifact-removal pipeline.
+The separate device-profile preprocessing utilities are prototype scaffolding
+and are not used to produce the primary-demo metrics.
 
-## Project goal
+## Current real-data result
 
-The target pipeline will support classifiers across hardware by changing a
-device profile rather than the analysis code:
+The documented run uses `sub-03`, `ses-03`, pictorial imagination, and the
+ds004306 v1.0.1 snapshot:
 
-1. connect or load EEG through an acquisition adapter;
-2. validate channels, units, sampling rate, and metadata;
-3. attach a montage and standardize to MNE `Raw`/`Epochs`;
-4. resample, filter, reference, and artifact-check the signal;
-5. train and evaluate channel-flexible or device-specific models;
-6. predict one of the configured closed-set classes;
-7. display one of that class's stored images.
-
-## Primary research dataset
-
-The primary intended dataset is Wilson et al.'s
-**EEG-based BCI Dataset of Semantic Concepts for Imagination and Perception
-Tasks**, OpenNeuro `ds004306`.
-
-- Dataset DOI: `10.18112/openneuro.ds004306.v1.0.1`
-- License recorded in the dataset: `CC0`
-- Classes: penguin, guitar, flower
-- Tasks: imagination and perception across pictorial, written, and auditory stimuli
-- Hardware: 124-channel ANT Neuro gel cap, 1024 Hz
-- Verified sub-03: 124 EEG channels and 1024 Hz
-- Real event names include `Perception_image_flower_c` and
-  `Imagination_image_flower_c`
-
-Sub-03 event timing confirms pictorial perception is followed about 3.45 to
-3.50 seconds later by the matching imagination event in the sampled pairs.
-Sub-03 has 50 pictorial trials per class for each task in this session. The
-event labels provide class and complexity (not a unique picture ID), so the
-demo groups by class and complexity and explicitly reports that limitation.
-
-### Dataset file notes
-
-The raw sub-03 `.set` references `sub3_sess3.fdt`, which is absent from the
-snapshot. The snapshot does include the authors' preprocessed split `.fif`
-derivative, which the demonstration uses. That derivative has been cleaned
-using the full montage; results from channel subsets are therefore optimistic.
-
-Keep downloaded data under `data/`. The repository ignores `data/`, and raw
-participant data must not be committed.
-
-## Virtual device profiles
-
-The YAML profiles are in
-[configs/device_profiles.yaml](configs/device_profiles.yaml). They define
-simulated subsets for:
-
-| Profile | Channels |
+| Measure | Result |
 |---|---:|
-| Four-channel subset | 4 |
-| Five-channel subset | 5 |
-| Occipital 8 | 8 |
-| 14-channel Emotiv-style subset | 14 |
-| 19-channel 10-20 cap | 19 |
-| 32-channel cap | 32 |
-| Full ds004306 montage | 124 |
+| Trials | 150 total; 50 per class |
+| Groups/folds | 9 class-by-complexity groups |
+| Accuracy | 22.7% |
+| Balanced accuracy | 22.7% |
+| Three-class chance level | 33.3% |
+| Group-permutation test | p = 0.815 (199 permutations) |
+| Per-class accuracy | flower 28%; guitar 24%; penguin 16% |
 
-These are simulated subsets of the gel-based research dataset. They do not
-model real dry-electrode noise, amplifier differences, or placement variation,
-so their performance is an optimistic upper-bound experiment, not evidence
-that a consumer headset will perform similarly.
+Accuracy is the proportion of correct trial predictions. Balanced accuracy is
+the mean of the per-class recall values; because the three classes have equal
+trial counts in this run, it matches accuracy. Chance level is `1 / 3` for
+three classes. The permutation p-value estimates how often the observed
+balanced accuracy is matched or exceeded when group class assignments are
+shuffled within complexity strata; it is not the probability that the model
+is correct.
 
-Profile settings are loaded through
-[imagen_it/visual_imagery/devices.py](imagen_it/visual_imagery/devices.py).
-Nearest montage substitutions are reported rather than silently hidden.
+This score is **below chance**, and the permutation result provides no
+evidence of reliable semantic-class decoding. It demonstrates that the
+software can process real data and produce an honestly evaluated prediction
+and figure; it is not a successful decoding result or an improvement over the
+dataset authors' work. The estimate is from one participant/session and has
+no confidence interval.
 
-## Signal-to-image demo
+### How to read the figure
 
-No headset or hardware acquisition is needed to run the primary-dataset demo.
+The default figure is `results/primary_dataset_demo.png`. It contains an EEG
+trace for one selected trial, its true event class, the model's predicted
+class, and a representative image associated with that predicted class. The
+top of the figure also reports cross-validated accuracy, balanced accuracy,
+chance level, and permutation p-value.
 
-## Setup
+The shown example is an out-of-fold prediction: its class-by-complexity group
+was held out while its model fold was trained. The image is merely a sample
+for the predicted category. The event labels do not contain a unique stimulus
+ID, so the figure cannot verify that the displayed picture is the exact one
+presented to the participant.
 
-Use the existing Windows virtual environment:
+The command also prints a JSON summary to the terminal with task, participant,
+channel count, sampling rate, per-class counts and accuracies,
+class-by-complexity group accuracies, permutation details, image paths, and a
+warning about the split limitations. It does not currently save a separate
+JSON report file.
+
+## Dataset and evaluation details
+
+The primary dataset is Wilson et al.'s **EEG-based BCI Dataset of Semantic
+Concepts for Imagination and Perception Tasks**, OpenNeuro `ds004306`.
+
+- Snapshot: v1.0.1; DOI: `10.18112/openneuro.ds004306.v1.0.1`
+- Dataset description records a CC0 license.
+- Categories: penguin, guitar, flower.
+- Tasks include pictorial, written, and auditory perception/imagination; this
+  demo uses pictorial perception or pictorial imagination only.
+- The recording uses a 124-channel ANT Neuro gel cap at 1024 Hz.
+- Sub-03 has 50 pictorial trials per class per task in the selected session.
+
+The demo uses the authors' preprocessed split FIF derivative. The raw sub-03
+EEGLAB `.set` references `sub3_sess3.fdt`, which is missing from the downloaded
+snapshot; the demo does not use that raw file. The derivative has been cleaned
+using the full montage, so results from pretending it is a lower-channel
+device would be optimistic.
+
+Cross-validation holds out each of the nine class-by-complexity groups in
+turn. Scaling is fitted only on each fold's training trials. The permutation
+test shuffles labels among groups within complexity. However, BIDS events
+provide class and complexity but no unique picture IDs; consequently, this
+split cannot guarantee that repeated pictures are isolated between training
+and test. It is not a picture-held-out, session-held-out, or
+participant-held-out evaluation.
+
+## Setup and run (Windows)
+
+Run commands from the repository directory (the folder containing
+`requirements.txt`). If the project virtual environment already exists, use
+it; otherwise create one:
 
 ```powershell
-Set-Location 'C:\Users\hz\Documents\GitHub\Imagine_it\imagine_it'
+Set-Location 'C:\path\to\Imagine_it\imagine_it'
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Run the test suite:
+Run the software tests:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Run the Stage-0 ds004306 subject summary:
+The test suite uses small synthetic arrays and the mock adapter only as test
+fixtures. It does not download ds004306 or treat test scores as scientific
+results.
 
-```powershell
-.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.verify_ds004306
-```
+### Download data and create the demonstration
 
-### Download one participant and run the demo
-
-The preprocessed sub-03 FIF derivative is about 2.4 GB total. Check free disk
-space before downloading. This fetches one participant's BIDS files, the
-preprocessed EEG, and one representative image per class:
+The required participant and preprocessed derivative files are large (the
+preprocessed sub-03 derivative is about 2.4 GB). Check available disk space.
+The following downloads one participant's BIDS files, the preprocessed EEG,
+and original stimulus images into the Git-ignored `data/` directory:
 
 ```powershell
 .\.venv\Scripts\python.exe -c "import openneuro; openneuro.download(dataset='ds004306', tag='1.0.1', target_dir=r'data\ds004306', include=['sub-03/**', 'derivatives/preprocessed/sub-03/ses-03/eeg/sub3_sess3_50_ica_eeg.fif', 'derivatives/preprocessed/sub-03/ses-03/eeg/sub3_sess3_50_ica_eeg-1.fif', 'stimuli/pictorial/highres/penguin/1.jpg', 'stimuli/pictorial/highres/guitar/17.JPEG', 'stimuli/pictorial/highres/flower/3.JPEG'])"
 ```
 
-Then classify the pictorial-imagination EEG and create the demo figure:
+Run the imagination demo (no headset required):
 
 ```powershell
 .\.venv\Scripts\python.exe -m imagen_it.visual_imagery.primary_dataset_demo --task imagination
 ```
 
-The result is saved to `results\primary_dataset_demo.png`. The figure shows
-one held-out EEG trial, its true and predicted classes, and a representative
-image selected by the predicted class. The command reports per-class trial
-counts, chance level, accuracy, per-class accuracy, and a group-level
-permutation p-value. The permutation shuffles class labels among the grouped
-fold units within complexity levels. Use `--task perception` for a separate
-perception demo.
+The figure is written to `results/primary_dataset_demo.png`; the JSON
+evaluation summary is printed to the terminal. For perception, run:
 
-This is a single-participant/session exploration, not a cross-participant
-result. The selected image represents the predicted **class**; it is not
-claimed to be the exact picture shown in that trial because unique stimulus
-IDs are absent from the BIDS event labels.
+```powershell
+.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.primary_dataset_demo --task perception
+```
 
-### First real-data result
+Useful options include:
 
-For the current `sub-03` / `ses-03` pictorial-imagination run:
+```text
+--dataset-root PATH     Dataset directory (default: data/ds004306)
+--participant ID        Participant (default: sub-03)
+--session ID            Session (default: ses-03)
+--task imagination|perception
+--permutations N        Group permutations (default: 199)
+--seed N                Random seed (default: 7)
+--example-index N       Trial to show in the figure (default: 0)
+--output PATH           Figure path (default: results/primary_dataset_demo.png)
+```
 
-- 50 trials per class (penguin, guitar, flower); 150 total.
-- Nine-fold group CV, holding out one class-by-complexity group at a time.
-- Accuracy and balanced accuracy: **22.7%**; 3-class chance: **33.3%**.
-- Group-level permutation test (199 permutations, within complexity):
-  **p = 0.815**.
-- Per-class accuracy: flower 28%, guitar 24%, penguin 16%.
+An optional metadata/event inspection command is:
 
-This is below chance and does not show reliable semantic-class decoding.
-It is useful as an honest pipeline/feasibility demonstration, not as evidence
-of an improved scientific result. The exact picture IDs are missing from these
-event labels, and this single-session estimate has no confidence interval yet.
+```powershell
+.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.verify_ds004306
+```
 
-## Evaluation rules
+It summarizes available subject event metadata; it does not train or evaluate
+a classifier.
 
-Every future accuracy report must include:
+## Repository map
 
-- chance level;
-- trial counts per class;
-- exact participant/session/block/picture split;
-- whether the label is perception or imagination;
-- per-participant spread;
-- per-class results;
-- per-complexity results;
-- a confidence interval or uncertainty estimate;
-- a chance-level permutation or binomial comparison.
+| Location | Purpose |
+|---|---|
+| `imagen_it/visual_imagery/primary_dataset_demo.py` | Dataset-first epoching, grouped classifier, permutation test, figure, and console report |
+| `imagen_it/visual_imagery/features.py` | Log band-power feature extraction |
+| `imagen_it/visual_imagery/loader.py` | BIDS event helpers and explicit missing-EEGLAB-data errors |
+| `imagen_it/visual_imagery/verify_ds004306.py` | Dataset metadata/event inspection |
+| `imagen_it/visual_imagery/adapters.py` | Acquisition interface and synthetic test-only mock |
+| `imagen_it/visual_imagery/devices.py` | YAML profile loading and channel-subset selection |
+| `imagen_it/visual_imagery/preprocessing.py` | Prototype profile-driven resampling/filter/reference helpers |
+| `imagen_it/visual_imagery/evaluation.py` | Generic leave-one-group-out evaluation helper |
+| `imagen_it/visual_imagery/image_lookup.py` | Validate and retrieve a stored image for a closed-set class |
+| `configs/` | Default class/dataset settings and virtual channel profiles |
+| `tests/` | Unit tests, including synthetic fixtures that do not enter demo results |
+| `docs/requirements.md` | Requirements draft awaiting advisor review |
+| `CHANGELOG.md` | Work completed and known follow-up |
 
-Use group-wise cross-validation. Never randomly split trials that belong to
-the same block or session, and keep repeated versions of a picture in one
-fold. Fit scaling, feature selection, CSP, and interpolation only within each
-training fold.
+## What is implemented, and what is missing
 
-Seen-image datasets such as THINGS-EEG2 or EEG-ImageNet may support channel-
-count experiments, but must not be presented as evidence that visual imagery
-can be decoded.
+### Implemented in the current prototype
 
-## Known limitations
+- A real-data, no-headset run using the selected ds004306 preprocessed EEG,
+  BIDS events, and original class images.
+- Pictorial imagination or perception epoch extraction, band-power features,
+  fold-local scaling, logistic regression, grouped out-of-fold predictions,
+  and a group-level permutation test.
+- A figure and terminal JSON report that expose the prediction and evaluation
+  results, including the below-chance outcome.
+- Basic dataset/event inspection, profile configuration/channel selection,
+  separate preprocessing/evaluation helpers, and test-only synthetic fixtures.
 
-- The primary dataset has only a small number of trials per class and session.
-- Participants may differ substantially in imagery ability.
-- Engagement during imagination cannot be verified.
-- Pictorial imagination follows perception of the same picture, creating a
-  possible leftover-perception signal.
-- The dataset uses a 124-channel five-percent montage and a gel cap.
-- Frontal and temporal consumer channels may miss posterior visual-cortex
-  activity.
-- The public dataset license and snapshots must be checked before redistribution.
-- No cross-participant imagery performance has been established.
+### Not implemented or not established
+
+- Reliable above-chance decoding: the current real-data score is below chance.
+- Picture-ID-independent evaluation, because unique picture IDs are missing
+  from the event labels used here.
+- Cross-session or cross-participant generalization, confidence intervals, or
+  evidence from additional participants.
+- A fair benchmark against the dataset authors' results using the same task,
+  split, and metrics.
+- Live, labeled mental-imagery collection; experiment cues/timing; online
+  prediction; confidence-based abstention; or an operator interface.
+- A selected or supported physical EEG headset. The generic adapter interface
+  and device profiles are scaffolding; the only implemented adapter is a
+  synthetic test mock, and it is not used by the dataset demo.
+- A saved/reloadable trained model or a full inference path for new recordings.
+- Raw-data artifact rejection and signal-quality validation in the primary
+  demo; it consumes the authors' preprocessed derivative.
+- Validation of the virtual low-channel profiles on real devices. They are
+  channel subsets of gel-cap data and do not simulate dry-electrode noise,
+  amplifier differences, placement error, or device-specific preprocessing.
+- Reconstruction or retrieval of the exact imagined image. The output is one
+  representative stored image selected by predicted class.
+
+The project requirements are a draft, not an approved research protocol.
+Before making scientific or product claims, the advisor/research team still
+needs to agree on the task, participant/session split, sample size, and
+success criteria.
+
+## Limitations and responsible use
+
+- The current result is from one participant and one session; it does not
+  establish generalization to other people or sessions.
+- Pictorial imagination follows perception of the same picture in the study,
+  so residual perception-related information may remain in EEG.
+- The group split is limited by absent stimulus IDs, and the preprocessed
+  derivative has full-montage cleaning/interpolation.
+- Imagery engagement cannot be verified from the signal alone.
+- EEG is sensitive personal data. Keep it local, use participant codes, and
+  follow applicable consent, ethics, and institutional data-handling rules
+  before collecting or analyzing research-participant data.
+- This software is a research prototype, not a clinical or diagnostic tool.
 
 ## References
 
 - Wilson et al. (2023), [EEG-based BCI Dataset of Semantic Concepts for
   Imagination and Perception Tasks](https://doi.org/10.1038/s41597-023-02287-9).
-- OpenNeuro dataset [ds004306 v1.0.1](https://doi.org/10.18112/openneuro.ds004306.v1.0.1),
-  CC0.
-
-## Privacy and research use
-
-EEG can be personally sensitive. Store participant data locally, use
-participant codes, and obtain applicable consent and ethics approval before
-collecting or analyzing research-participant data. The software does not
-provide ethics approval or scientific evidence that a proposed protocol works.
+- [OpenNeuro ds004306 v1.0.1](https://doi.org/10.18112/openneuro.ds004306.v1.0.1).

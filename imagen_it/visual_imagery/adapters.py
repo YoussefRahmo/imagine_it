@@ -74,7 +74,7 @@ class MockAcquisition(AcquisitionAdapter):
         info = mne.create_info(list(self.channel_names), self.sampling_rate, "eeg")
         raw = mne.io.RawArray(data, info, verbose=False)
         try:
-            raw.set_montage(mne.channels.make_standard_montage("standard_1020"),
+            raw.set_montage(mne.channels.make_standard_montage("colin27_1020"),
                             on_missing="warn")
         except ValueError:
             pass

@@ -17,6 +17,9 @@
 - Implemented the primary-dataset demo: four-second pictorial task epochs, band-power features, scaled logistic regression, held-out class-by-complexity group folds, group-level permutation test, and an EEG/prediction/stimulus figure.
 - The demo's figure uses the predicted class to show a representative original dataset image; it does not claim the exact stimulus identity.
 - Ran the actual sub-03 imagery demo: 150 trials (50/class), 22.7% grouped out-of-fold accuracy and balanced accuracy versus 33.3% chance, permutation p=0.815 (199 permutations). This does not demonstrate above-chance class decoding.
+- Rewrote the README as a complete project and demo guide, including exact setup/run steps, signal-to-image pipeline, score interpretation, data provenance, synthetic-test-only scope, implemented functionality, and limitations/missing work.
+- Clarified that only the public ds004306 EEG/events/stimulus images enter the demonstration and reported metrics; synthetic signals remain confined to the mock adapter and unit-test fixtures.
+- Removed the unused Muse 2-specific acquisition, capture command, tests, and BrainFlow dependency because no headset has been selected. The generic adapter interface and test-only mock remain.
 
 ### Needs advisor review
 

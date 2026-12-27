@@ -19,7 +19,7 @@ class DeviceProfile:
     reference: str
     electrode_type: str
     units: str
-    montage: str = "standard_1020"
+    montage: str = "colin27_1020"
     resample_rate: int = 256
     filter_low_hz: float = 1.0
     filter_high_hz: float = 40.0
@@ -50,7 +50,7 @@ def load_profiles(path: Path) -> dict[str, DeviceProfile]:
             reference=str(values["reference"]),
             electrode_type=str(values["electrode_type"]),
             units=str(values["units"]),
-            montage=str(values.get("montage", "standard_1020")),
+            montage=str(values.get("montage", "colin27_1020")),
             resample_rate=int(values.get("resample_rate", 256)),
             filter_low_hz=float(values.get("filter_low_hz", 1.0)),
             filter_high_hz=float(values.get("filter_high_hz", 40.0)),
@@ -62,7 +62,7 @@ def load_profiles(path: Path) -> dict[str, DeviceProfile]:
 
 def nearest_channel(source_names: Sequence[str], requested: str) -> tuple[str, bool]:
     """Return an exact or nearest montage channel, reporting whether a substitution occurred."""
-    montage = mne.channels.make_standard_montage("standard_1020")
+    montage = mne.channels.make_standard_montage("colin27_1020")
     positions = montage.get_positions()["ch_pos"]
     if requested in positions:
         exact = [name for name in source_names if name.upper() == requested.upper()]

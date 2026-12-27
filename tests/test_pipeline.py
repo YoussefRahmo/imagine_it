@@ -50,7 +50,7 @@ def test_profiles_load_and_mock_runs_for_four_and_nineteen_channels() -> None:
             sampling_rate=profile.sampling_rate,
         )
         info = mock.connect()
-        raw = mock.read_raw(1.0)
+        raw = mock.read_raw(10.0)
         assert raw.get_data().shape[0] == len(info.channel_names)
         prepared = preprocess_raw(raw, profile)
         assert prepared.info["sfreq"] == profile.resample_rate

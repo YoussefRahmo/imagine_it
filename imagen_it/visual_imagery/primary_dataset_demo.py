@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 from pathlib import Path
 import re
@@ -18,8 +18,12 @@ from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from .evaluation import balanced_contiguous_splits
 from .features import band_power
 from .image_lookup import lookup_image
+
+
+DEFAULT_GAP_TRIALS = 5
 
 
 @dataclass(frozen=True)
@@ -39,6 +43,12 @@ class DemoResult:
     balanced_accuracy: float
     permutation_p_value: float
     permutation_count: int
+    permutation_null_mean: float = float("nan")
+    fold_count: int = 0
+    gap_trials: int = 0
+    epoch_seconds: float = 4.0
+    total_trial_count: int = 0
+    trial_counts: dict[str, int] = field(default_factory=dict)
 
 
 def _parse_trial_name(value: object) -> tuple[str, str, str] | None:
@@ -52,6 +62,11 @@ def _parse_trial_name(value: object) -> tuple[str, str, str] | None:
     if match is None:
         return None
     return match.group(1).lower(), match.group(2).lower(), match.group(3).lower()
+
+
+def _event_onset(row: dict[str, object]) -> float:
+    """Return an event onset for chronological sorting."""
+    return float(row["onset"])
 
 
 def _find_files(
@@ -87,12 +102,14 @@ def load_pictorial_epochs(
     events_path: Path,
     fif_path: Path,
     task: str,
-    window_seconds: float = 4.0,
+    window_seconds: float | None = None,
     target_rate: float = 256.0,
 ) -> tuple[mne.Epochs, pd.DataFrame]:
     """Load MNE epochs for one pictorial task and align labels from BIDS events."""
     if task not in {"imagination", "perception"}:
         raise ValueError("Task must be 'imagination' or 'perception'")
+    if window_seconds is None:
+        window_seconds = 4.0 if task == "imagination" else 3.0
     if window_seconds <= 0 or target_rate <= 0:
         raise ValueError("Window duration and target sampling rate must be positive")
 
@@ -117,6 +134,7 @@ def load_pictorial_epochs(
         )
     if not selected:
         raise ValueError(f"No pictorial {task} events found in {events_path}")
+    selected.sort(key=_event_onset)
 
     raw = mne.io.read_raw_fif(fif_path, preload=False, verbose="ERROR")
     event_names = sorted(
@@ -188,6 +206,64 @@ def _group_predictions(
     return predictions
 
 
+def _balanced_block_predictions(
+    features: np.ndarray,
+    labels: np.ndarray,
+    splits: list[tuple[np.ndarray, np.ndarray]],
+    seed: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Fit one model per fold and return sorted held-out trial indices/predictions."""
+    predictions = np.empty(labels.shape, dtype=labels.dtype)
+    evaluated = np.zeros(labels.shape, dtype=bool)
+    for train_indices, test_indices in splits:
+        model = _make_classifier(seed)
+        model.fit(features[train_indices], labels[train_indices])
+        predictions[test_indices] = model.predict(features[test_indices])
+        evaluated[test_indices] = True
+    evaluated_indices = np.flatnonzero(evaluated)
+    return evaluated_indices, predictions[evaluated_indices]
+
+
+def _balanced_block_permutation_test(
+    features: np.ndarray,
+    labels: np.ndarray,
+    splits: list[tuple[np.ndarray, np.ndarray]],
+    observed_balanced_accuracy: float,
+    permutations: int,
+    seed: int,
+) -> tuple[float, float]:
+    """Shuffle labels within fixed balanced time blocks and return p-value/null mean."""
+    if permutations <= 0:
+        raise ValueError("Permutation count must be positive")
+    evaluated_indices = np.sort(np.concatenate([test for _, test in splits]))
+    rng = np.random.default_rng(seed)
+    null_scores: list[float] = []
+    extreme = 0
+    for _ in range(permutations):
+        shuffled_labels = labels.copy()
+        for _, test_indices in splits:
+            shuffled_labels[test_indices] = rng.permutation(labels[test_indices])
+        _, predicted = _balanced_block_predictions(
+            features,
+            shuffled_labels,
+            splits,
+            seed,
+        )
+        score = float(
+            balanced_accuracy_score(
+                shuffled_labels[evaluated_indices],
+                predicted,
+            )
+        )
+        null_scores.append(score)
+        if score >= observed_balanced_accuracy:
+            extreme += 1
+    return (
+        (extreme + 1.0) / (permutations + 1.0),
+        float(np.mean(null_scores)),
+    )
+
+
 def _group_permutation_test(
     features: np.ndarray,
     labels: np.ndarray,
@@ -240,7 +316,7 @@ def run_demo(
     permutations: int = 199,
     seed: int = 7,
 ) -> tuple[DemoResult, dict[str, Path], float, float]:
-    """Run grouped EEG classification and return an honest held-out example."""
+    """Run balanced contiguous-block EEG classification and return its report."""
     if permutations < 1:
         raise ValueError("At least one group permutation is required")
     dataset_root = Path(dataset_root)
@@ -251,14 +327,28 @@ def run_demo(
     signal = epochs.get_data(copy=True)
     features, _ = band_power(signal, epochs.info["sfreq"])
     labels = metadata["label"].to_numpy(dtype=str)
-    groups = metadata["group"].to_numpy(dtype=str)
-    predictions = _group_predictions(features, labels, groups, seed)
-    accuracy = float(accuracy_score(labels, predictions))
-    balanced_accuracy = float(balanced_accuracy_score(labels, predictions))
-    permutation_p = _group_permutation_test(
+    splits = balanced_contiguous_splits(
+        labels,
+        n_splits=5,
+        min_test_per_class=5,
+        gap_trials=DEFAULT_GAP_TRIALS,
+        seed=seed,
+    )
+    evaluated_indices, predictions = _balanced_block_predictions(
         features,
         labels,
-        groups,
+        splits,
+        seed,
+    )
+    evaluated_labels = labels[evaluated_indices]
+    accuracy = float(accuracy_score(evaluated_labels, predictions))
+    balanced_accuracy = float(
+        balanced_accuracy_score(evaluated_labels, predictions)
+    )
+    permutation_p, permutation_null_mean = _balanced_block_permutation_test(
+        features,
+        labels,
+        splits,
         balanced_accuracy,
         permutations,
         seed,
@@ -279,17 +369,26 @@ def run_demo(
     result = DemoResult(
         task=task,
         participant=participant,
-        y_true=labels,
+        y_true=evaluated_labels,
         y_pred=predictions,
-        groups=groups,
-        trial_metadata=metadata,
-        eeg_data=signal,
+        groups=metadata["group"].to_numpy(dtype=str)[evaluated_indices],
+        trial_metadata=metadata.iloc[evaluated_indices].reset_index(drop=True),
+        eeg_data=signal[evaluated_indices],
         channel_names=tuple(epochs.ch_names),
         sampling_rate=float(epochs.info["sfreq"]),
         accuracy=accuracy,
         balanced_accuracy=balanced_accuracy,
         permutation_p_value=permutation_p,
         permutation_count=permutations,
+        permutation_null_mean=permutation_null_mean,
+        fold_count=len(splits),
+        gap_trials=DEFAULT_GAP_TRIALS,
+        epoch_seconds=float(epochs.times[-1] + (1.0 / epochs.info["sfreq"])),
+        total_trial_count=len(labels),
+        trial_counts={
+            str(class_name): int(count)
+            for class_name, count in metadata["label"].value_counts().items()
+        },
     )
     return result, image_manifest, accuracy, balanced_accuracy
 
@@ -348,9 +447,11 @@ def save_demo_figure(
     figure.suptitle(
         f"{result.participant} {result.task} | true: {true_class} | "
         f"predicted: {predicted_class} ({status})\n"
-        f"Grouped CV: accuracy {result.accuracy:.1%}, balanced accuracy "
+        f"Contiguous-block CV: accuracy {result.accuracy:.1%}, balanced accuracy "
         f"{result.balanced_accuracy:.1%}, chance {chance:.1%}, "
-        f"group-permutation p={result.permutation_p_value:.3f}\n"
+        f"block-permutation p={result.permutation_p_value:.3f}\n"
+        f"{result.fold_count} balanced folds; {result.gap_trials}-trial gap; "
+        f"permutation-null mean={result.permutation_null_mean:.1%}\n"
         f"Held-out example; class-level image lookup only "
         f"(representative stimulus: {image_path.name})",
         fontsize=10,
@@ -420,15 +521,25 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "participant": result.participant,
                 "channels": len(result.channel_names),
                 "sampling_rate_hz": result.sampling_rate,
-                "trials_per_class": class_counts,
+                "trials_per_class": result.trial_counts,
+                "evaluated_trials": len(result.y_true),
+                "evaluated_trials_per_class": class_counts,
+                "total_trials": result.total_trial_count,
+                "excluded_from_balanced_evaluation": (
+                    result.total_trial_count - len(result.y_true)
+                ),
                 "chance_level": 1.0 / len(class_counts),
-                "grouping": "class x complexity (stimulus IDs are absent in BIDS event labels)",
+                "split": "contiguous class-balanced trial blocks with temporal gap",
+                "fold_count": result.fold_count,
+                "gap_trials": result.gap_trials,
+                "epoch_seconds": result.epoch_seconds,
                 "accuracy": accuracy,
                 "balanced_accuracy": balanced_accuracy,
                 "per_class_accuracy": class_accuracy,
                 "per_class_complexity_group_accuracy": group_accuracy,
                 "group_permutation_count": result.permutation_count,
                 "group_permutation_p_value": result.permutation_p_value,
+                "permutation_null_mean_balanced_accuracy": result.permutation_null_mean,
                 "permutation_test_metric": "balanced_accuracy",
                 "example_index": args.example_index,
                 "example_true_class": str(result.y_true[args.example_index]),
@@ -438,9 +549,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 },
                 "figure": str(args.output),
                 "warning": (
-                    "Single participant/session exploratory demo. Grouping uses "
-                    "class x complexity because unique picture IDs are missing; "
-                    "this is not a confirmed picture-held-out or cross-participant result."
+                    "Single participant/session exploratory demo. Unique picture "
+                    "IDs are missing; this is not picture-held-out or cross-participant validation."
                 ),
             },
             indent=2,

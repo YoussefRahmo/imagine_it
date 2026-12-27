@@ -1,6 +1,7 @@
 """Tests for device profiles and the primary-dataset EEG pipeline."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import mne
@@ -13,15 +14,22 @@ from sklearn.metrics import balanced_accuracy_score
 
 from imagen_it.visual_imagery.adapters import MockAcquisition
 from imagen_it.visual_imagery.devices import load_profiles, select_profile_channels
-from imagen_it.visual_imagery.evaluation import grouped_accuracy
+from imagen_it.visual_imagery.evaluation import (
+    balanced_contiguous_splits,
+    grouped_accuracy,
+)
 from imagen_it.visual_imagery.features import band_power
 from imagen_it.visual_imagery.image_lookup import lookup_image
 from imagen_it.visual_imagery.loader import read_eeglab_set
 from imagen_it.visual_imagery.preprocessing import preprocess_raw
+from imagen_it.visual_imagery.task_control import contiguous_pair_splits
+from imagen_it.visual_imagery.stage0_diagnostics import _sample_onset_alignment
 from imagen_it.visual_imagery.primary_dataset_demo import (
     DemoResult,
     _group_permutation_test,
     _group_predictions,
+    _balanced_block_permutation_test,
+    _balanced_block_predictions,
     _parse_trial_name,
     load_pictorial_epochs,
     save_demo_figure,
@@ -135,6 +143,28 @@ def test_pictorial_event_parser_keeps_imagination_task_separate() -> None:
     assert _parse_trial_name("Imagination_a_guitar_high_5") is None
 
 
+def test_stage0_checks_event_sample_onset_alignment(tmp_path: Path) -> None:
+    """The data audit reports sample/onset alignment against the EEG sample rate."""
+    sidecar = tmp_path / "sub-01_task-experiment_eeg.json"
+    sidecar.write_text(
+        json.dumps({"SamplingFrequency": 1024.0}),
+        encoding="utf-8",
+    )
+    events = pd.DataFrame(
+        {
+            "onset": [1.0, 2.5],
+            "sample": [1024, 2560],
+        }
+    )
+
+    result = _sample_onset_alignment(events, tmp_path / "events.tsv")
+
+    assert result["status"] == "checked"
+    assert result["event_rows_checked"] == 2
+    assert result["exact_match_rows"] == 2
+    assert result["max_absolute_difference_samples"] == 0.0
+
+
 def test_primary_loader_epochs_real_format_without_hardware(tmp_path: Path) -> None:
     """The public-dataset epoch loader returns aligned MNE epochs and labels."""
     sampling_rate = 128.0
@@ -149,7 +179,7 @@ def test_primary_loader_epochs_real_format_without_hardware(tmp_path: Path) -> N
     event_path = tmp_path / "events.tsv"
     pd.DataFrame(
         {
-            "onset": [1.0, 3.0, 5.0],
+            "onset": [1.0, 3.0, 7.0],
             "duration": [0.0, 0.0, 0.0],
             "trial_type": [
                 "Imagination_image_flower_c",
@@ -171,6 +201,15 @@ def test_primary_loader_epochs_real_format_without_hardware(tmp_path: Path) -> N
     assert metadata["label"].tolist() == ["flower", "penguin"]
     assert metadata["complexity"].tolist() == ["c", "s"]
 
+    perception_epochs, perception_metadata = load_pictorial_epochs(
+        event_path,
+        fif_path,
+        task="perception",
+        target_rate=sampling_rate,
+    )
+    assert perception_epochs.get_data().shape == (1, 2, 3 * int(sampling_rate))
+    assert perception_metadata["label"].tolist() == ["guitar"]
+
 
 def test_group_predictions_hold_out_all_trials_in_each_group() -> None:
     """The held-out predictor supports full class-complexity groups."""
@@ -187,6 +226,59 @@ def test_group_predictions_hold_out_all_trials_in_each_group() -> None:
 
     assert predicted.shape == labels.shape
     assert set(predicted) <= set(labels)
+
+
+def test_contiguous_splits_balance_train_and_test_and_apply_temporal_gap() -> None:
+    """Blocked folds balance classes and leave neighboring trials out of training."""
+    rng = np.random.default_rng(31)
+    labels = np.concatenate(
+        [
+            rng.permutation(np.repeat(["flower", "guitar", "penguin"], 5))
+            for _ in range(6)
+        ]
+    )
+    splits = balanced_contiguous_splits(
+        labels,
+        n_splits=5,
+        min_test_per_class=5,
+        gap_trials=5,
+        seed=7,
+    )
+
+    assert len(splits) == 5
+    all_test = []
+    for train, test in splits:
+        train_counts = np.unique(labels[train], return_counts=True)[1]
+        test_counts = np.unique(labels[test], return_counts=True)[1]
+        assert len(set(train_counts.tolist())) == 1
+        assert len(set(test_counts.tolist())) == 1
+        assert not np.intersect1d(train, test).size
+        assert np.array_equal(test, np.arange(test.min(), test.max() + 1))
+        gap = np.arange(max(0, test.min() - 5), min(len(labels), test.max() + 6))
+        assert not np.intersect1d(train, gap).size
+        all_test.extend(test.tolist())
+    assert len(set(all_test)) == len(all_test)
+    assert sorted(all_test) == list(range(len(labels)))
+
+
+def test_contiguous_splits_balance_unequal_input_classes_deterministically() -> None:
+    """Unequal classes are reproducibly downsampled before balanced blocking."""
+    labels = np.asarray(
+        ["flower", "guitar", "penguin"] * 20 + ["flower", "flower", "flower"]
+    )
+    first = balanced_contiguous_splits(
+        labels, n_splits=3, min_test_per_class=3, gap_trials=1, seed=19
+    )
+    second = balanced_contiguous_splits(
+        labels, n_splits=3, min_test_per_class=3, gap_trials=1, seed=19
+    )
+
+    assert len(first) == len(second)
+    for (train_a, test_a), (train_b, test_b) in zip(first, second):
+        assert np.array_equal(train_a, train_b)
+        assert np.array_equal(test_a, test_b)
+        assert len(set(np.unique(labels[train_a], return_counts=True)[1])) == 1
+        assert len(set(np.unique(labels[test_a], return_counts=True)[1])) == 1
 
 
 def test_group_permutation_test_returns_valid_probability() -> None:
@@ -210,6 +302,59 @@ def test_group_permutation_test_returns_valid_probability() -> None:
     )
 
     assert 0.0 < p_value <= 1.0
+
+
+def test_block_permutation_uses_the_fixed_balanced_split() -> None:
+    """Within-window label shuffles produce a valid null summary on fixed folds."""
+    rng = np.random.default_rng(41)
+    labels = np.concatenate(
+        [
+            rng.permutation(np.repeat(["flower", "guitar", "penguin"], 5))
+            for _ in range(6)
+        ]
+    )
+    features = rng.normal(size=(labels.size, 5))
+    splits = balanced_contiguous_splits(
+        labels, n_splits=5, min_test_per_class=5, gap_trials=5, seed=7
+    )
+    test_indices, predictions = _balanced_block_predictions(
+        features, labels, splits, seed=7
+    )
+    observed = balanced_accuracy_score(labels[test_indices], predictions)
+
+    p_value, null_mean = _balanced_block_permutation_test(
+        features,
+        labels,
+        splits,
+        float(observed),
+        permutations=5,
+        seed=11,
+    )
+
+    assert 0.0 < p_value <= 1.0
+    assert 0.0 <= null_mean <= 1.0
+
+
+def test_task_control_splits_keep_pairs_together_and_respect_pair_gap() -> None:
+    """Binary task-control folds hold out whole adjacent event pairs."""
+    pair_count = 60
+    splits = contiguous_pair_splits(pair_count, n_splits=5, gap_pairs=5)
+
+    tested_pairs = []
+    for train, test in splits:
+        train_pairs = np.unique(train // 2)
+        test_pairs = np.unique(test // 2)
+        assert len(test) == 2 * len(test_pairs)
+        expected_test = np.column_stack(
+            (2 * test_pairs, 2 * test_pairs + 1)
+        ).ravel()
+        assert np.array_equal(test, expected_test)
+        assert not np.intersect1d(train_pairs, test_pairs).size
+        assert np.array_equal(test_pairs, np.arange(test_pairs.min(), test_pairs.max() + 1))
+        gap = np.arange(max(0, test_pairs.min() - 5), min(pair_count, test_pairs.max() + 6))
+        assert not np.intersect1d(train_pairs, gap).size
+        tested_pairs.extend(test_pairs.tolist())
+    assert sorted(tested_pairs) == list(range(pair_count))
 
 
 def test_held_out_prediction_figure_is_saved(tmp_path: Path) -> None:

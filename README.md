@@ -33,14 +33,17 @@ The primary workflow is:
    preprocessed EEG FIF derivative.
 2. Keep pictorial events for the selected task (`imagination` or
    `perception`) and the three configured classes.
-3. Use each event onset to extract a four-second EEG epoch. The demo resamples
-   these epochs to 256 Hz.
+3. Use each event onset to extract an epoch matching the dataset protocol:
+   three seconds for pictorial perception and four seconds for pictorial
+   imagination. The demo resamples these epochs to 256 Hz.
 4. Calculate log power in four frequency bands (delta 1-4 Hz, theta 4-8 Hz,
    alpha 8-13 Hz, beta 13-30 Hz) for each channel.
-5. Fit a standard scaler and regularized logistic-regression classifier
-   inside grouped cross-validation folds, then create one out-of-fold
-   prediction per trial.
-6. Compare balanced accuracy with a group-level label-permutation test.
+5. Use class-balanced contiguous recording-order blocks as test folds, with a
+   five-trial gap around each held-out block. Downsample the training portion
+   within each fold to equal class counts, and fit the scaler and regularized
+   logistic-regression classifier on training trials only.
+6. Compare balanced accuracy with a block-preserving shuffled-label test and
+   report the mean null accuracy.
 7. Select a representative original dataset image for the predicted class and
    plot it next to the held-out EEG example. This is a **class-level lookup**,
    not recovery of the particular picture seen or imagined.
@@ -52,33 +55,67 @@ and are not used to produce the primary-demo metrics.
 
 ## Current real-data result
 
-The documented run uses `sub-03`, `ses-03`, pictorial imagination, and the
-ds004306 v1.0.1 snapshot:
+The current run uses `sub-03`, `ses-03`, and the ds004306 v1.0.1 snapshot.
+It uses the same band-power/logistic-regression baseline for both tasks, with
+task-appropriate epoch lengths and the blocked split described below.
 
-| Measure | Result |
+| Task / measure | Result |
 |---|---:|
-| Trials | 150 total; 50 per class |
-| Groups/folds | 9 class-by-complexity groups |
-| Accuracy | 22.7% |
-| Balanced accuracy | 22.7% |
-| Three-class chance level | 33.3% |
-| Group-permutation test | p = 0.815 (199 permutations) |
-| Per-class accuracy | flower 28%; guitar 24%; penguin 16% |
+| Imagination: accuracy / balanced accuracy | 32.7% / 32.7% |
+| Imagination: 3-class chance | 33.3% |
+| Imagination: folds / gap | 3 balanced contiguous folds / 5 trials |
+| Imagination: shuffled-label null mean / p | 33.3% / 0.565 (199 permutations) |
+| Perception: accuracy / balanced accuracy | 31.3% / 31.3% |
+| Perception: 3-class chance | 33.3% |
+| Perception: folds / gap | 3 balanced contiguous folds / 5 trials |
+| Perception: shuffled-label null mean / p | 33.0% / 0.700 (199 permutations) |
+| Binary perception-vs-imagination control | 66.7% vs 50% chance; p = 0.005; null mean 50.3% |
 
-Accuracy is the proportion of correct trial predictions. Balanced accuracy is
-the mean of the per-class recall values; because the three classes have equal
-trial counts in this run, it matches accuracy. Chance level is `1 / 3` for
-three classes. The permutation p-value estimates how often the observed
-balanced accuracy is matched or exceeded when group class assignments are
-shuffled within complexity strata; it is not the probability that the model
-is correct.
+The three-class tasks each use 150 trials (50/class). Accuracy is the
+proportion of correct trial predictions; balanced accuracy is mean per-class
+recall. Here they match because the evaluated class counts are equal. The
+permutation p-value is the fraction of null scores at least as large as the
+observed score, with the standard plus-one correction; it is not the
+probability that the model is correct. Null means are reported to check that
+the split does not itself depress chance performance.
 
-This score is **below chance**, and the permutation result provides no
-evidence of reliable semantic-class decoding. It demonstrates that the
-software can process real data and produce an honestly evaluated prediction
-and figure; it is not a successful decoding result or an improvement over the
-dataset authors' work. The estimate is from one participant/session and has
-no confidence interval.
+Neither three-class result provides evidence of category decoding above
+chance. The perception result also does not support the proposed positive
+control on this one participant/session. The binary task control is above
+chance and close to Wilson et al.'s 66% result for this participant/session,
+but it is a different task (perception versus imagination, not three-way
+category decoding) and uses a stricter blocked split. This is a useful
+pipeline check, not a successful semantic-imagery result. There are no
+participant-level confidence intervals yet.
+
+### Why the earlier 22.7% score was replaced
+
+The original nine-fold split held out one class-by-complexity group at a time.
+Each test fold therefore contained trials from only one class, which violates
+the required class-balanced test-fold design. In a 199-permutation diagnostic
+using the same old folds, the shuffled-label mean accuracy was **32.9%**
+(SD 4.8%; 5th-95th percentiles 25.3%-41.3%), close to 33.3% chance. This does
+**not** support the specific hypothesis that the split's null mean was
+clearly below chance. The original 22.7% score is nevertheless not retained
+as a valid primary result because its folds were not class balanced.
+
+The replacement split holds out contiguous windows in recording order. Each
+test window has equal counts from all three classes. A five-trial gap on each
+side of the held window is excluded from training; training trials are then
+downsampled to equal class counts. For sub-03, this produces three test
+windows with six, twenty, and twenty-four trials per class, respectively.
+The analysis uses all 150 trials for scoring. It remains limited to one
+participant/session and cannot isolate repeated pictures because the event
+labels lack unique picture IDs.
+
+The Stage 0 JSON audit also found that `participants.tsv` has 12 rows, while
+the dataset's own README says 13 participants and Wilson et al. report 12
+participants (15 sessions). The discrepancy is unresolved. Locally there are
+event files for two participant directories and three sessions, but the only
+preprocessed EEG derivative is sub-03/ses-03. All three locally present raw
+`.set` files lack their referenced `.fdt` companion. In all three local event
+tables, every reported event sample exactly matches onset multiplied by the
+1024 Hz recording rate.
 
 ### How to read the figure
 
@@ -88,17 +125,17 @@ class, and a representative image associated with that predicted class. The
 top of the figure also reports cross-validated accuracy, balanced accuracy,
 chance level, and permutation p-value.
 
-The shown example is an out-of-fold prediction: its class-by-complexity group
-was held out while its model fold was trained. The image is merely a sample
-for the predicted category. The event labels do not contain a unique stimulus
-ID, so the figure cannot verify that the displayed picture is the exact one
-presented to the participant.
+The shown example is an out-of-fold prediction: its contiguous recording
+window was held out while its model fold was trained, with a five-trial gap
+from training data. The image is merely a sample for the predicted category.
+The event labels do not contain a unique stimulus ID, so the figure cannot
+verify that the displayed picture is the exact one presented to the
+participant.
 
 The command also prints a JSON summary to the terminal with task, participant,
-channel count, sampling rate, per-class counts and accuracies,
-class-by-complexity group accuracies, permutation details, image paths, and a
-warning about the split limitations. It does not currently save a separate
-JSON report file.
+channel count, sampling rate, per-class counts and accuracies, fold/gap
+details, permutation results, image paths, and split limitations. It does not
+currently save a separate JSON report file.
 
 ## Dataset and evaluation details
 
@@ -119,13 +156,15 @@ snapshot; the demo does not use that raw file. The derivative has been cleaned
 using the full montage, so results from pretending it is a lower-channel
 device would be optimistic.
 
-Cross-validation holds out each of the nine class-by-complexity groups in
-turn. Scaling is fitted only on each fold's training trials. The permutation
-test shuffles labels among groups within complexity. However, BIDS events
-provide class and complexity but no unique picture IDs; consequently, this
-split cannot guarantee that repeated pictures are isolated between training
-and test. It is not a picture-held-out, session-held-out, or
-participant-held-out evaluation.
+The current three-class cross-validation holds out contiguous, balanced
+temporal windows with a five-trial gap. Scaling is fitted only on each fold's
+training trials. The binary task control holds complete matched
+perception/imagination pairs together in contiguous folds, also with a
+five-pair gap. The BIDS event table has onset, duration, trial type, value,
+and sample fields; pictorial trial labels do not provide a unique picture ID.
+Thus neither analysis can guarantee that repeated pictures are isolated
+between training and test. These are not session-held-out or
+participant-held-out evaluations.
 
 ## Setup and run (Windows)
 
@@ -173,6 +212,20 @@ evaluation summary is printed to the terminal. For perception, run:
 .\.venv\Scripts\python.exe -m imagen_it.visual_imagery.primary_dataset_demo --task perception
 ```
 
+The task-control command compares pictorial perception with imagination
+using paired 3-second epochs, contiguous pair-block folds, and a five-pair
+gap. It writes a JSON report:
+
+```powershell
+.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.task_control --permutations 199
+```
+
+Reproduce the Stage 0 event audit and legacy-split shuffled-label diagnostic:
+
+```powershell
+.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.stage0_diagnostics --permutations 199 --seed 7
+```
+
 Useful options include:
 
 ```text
@@ -199,14 +252,16 @@ a classifier.
 
 | Location | Purpose |
 |---|---|
-| `imagen_it/visual_imagery/primary_dataset_demo.py` | Dataset-first epoching, grouped classifier, permutation test, figure, and console report |
+| `imagen_it/visual_imagery/primary_dataset_demo.py` | Dataset-first epoching, blocked classifier evaluation, permutation test, figure, and console report |
+| `imagen_it/visual_imagery/evaluation.py` | Balanced contiguous-block splits with train/test class balancing and temporal gaps |
+| `imagen_it/visual_imagery/task_control.py` | Paired perception-versus-imagination positive control |
+| `imagen_it/visual_imagery/stage0_diagnostics.py` | Dataset/event inventory and reproducible legacy-split null diagnostic |
 | `imagen_it/visual_imagery/features.py` | Log band-power feature extraction |
 | `imagen_it/visual_imagery/loader.py` | BIDS event helpers and explicit missing-EEGLAB-data errors |
 | `imagen_it/visual_imagery/verify_ds004306.py` | Dataset metadata/event inspection |
 | `imagen_it/visual_imagery/adapters.py` | Acquisition interface and synthetic test-only mock |
 | `imagen_it/visual_imagery/devices.py` | YAML profile loading and channel-subset selection |
 | `imagen_it/visual_imagery/preprocessing.py` | Prototype profile-driven resampling/filter/reference helpers |
-| `imagen_it/visual_imagery/evaluation.py` | Generic leave-one-group-out evaluation helper |
 | `imagen_it/visual_imagery/image_lookup.py` | Validate and retrieve a stored image for a closed-set class |
 | `configs/` | Default class/dataset settings and virtual channel profiles |
 | `tests/` | Unit tests, including synthetic fixtures that do not enter demo results |
@@ -219,23 +274,30 @@ a classifier.
 
 - A real-data, no-headset run using the selected ds004306 preprocessed EEG,
   BIDS events, and original class images.
-- Pictorial imagination or perception epoch extraction, band-power features,
-  fold-local scaling, logistic regression, grouped out-of-fold predictions,
-  and a group-level permutation test.
+- Pictorial imagination/perception epoch extraction (4 s / 3 s), band-power
+  features, fold-local scaling, logistic regression, balanced contiguous
+  blocks with gaps, and block-preserving permutation tests.
+- A paired perception-versus-imagination binary control, evaluated with
+  contiguous paired blocks and a gap.
+- A reproducible Stage 0 audit of event counts, timing, local files, the
+  historical split, and its shuffled-label null.
 - A figure and terminal JSON report that expose the prediction and evaluation
-  results, including the below-chance outcome.
+  results, including the near-chance category outcomes.
 - Basic dataset/event inspection, profile configuration/channel selection,
   separate preprocessing/evaluation helpers, and test-only synthetic fixtures.
 
 ### Not implemented or not established
 
-- Reliable above-chance decoding: the current real-data score is below chance.
+- Reliable above-chance category decoding: current three-class results are
+  near chance and do not establish a category signal.
 - Picture-ID-independent evaluation, because unique picture IDs are missing
   from the event labels used here.
 - Cross-session or cross-participant generalization, confidence intervals, or
   evidence from additional participants.
 - A fair benchmark against the dataset authors' results using the same task,
   split, and metrics.
+- Evidence that the perception category positive control is above chance:
+  current sub-03/ses-03 performance is 31.3% versus 33.3% chance.
 - Live, labeled mental-imagery collection; experiment cues/timing; online
   prediction; confidence-based abstention; or an operator interface.
 - A selected or supported physical EEG headset. The generic adapter interface
@@ -274,3 +336,8 @@ success criteria.
 - Wilson et al. (2023), [EEG-based BCI Dataset of Semantic Concepts for
   Imagination and Perception Tasks](https://doi.org/10.1038/s41597-023-02287-9).
 - [OpenNeuro ds004306 v1.0.1](https://doi.org/10.18112/openneuro.ds004306.v1.0.1).
+- Huang et al. (2024), [A Spatio-Temporal Capsule Neural Network with
+  Self-Correlation Routing for EEG Decoding of Semantic Concepts of
+  Imagination and Perception Tasks](https://doi.org/10.3390/s24185988). Its
+  reported task is perception-versus-imagination classification, not the
+  three-way category decoding evaluated here.

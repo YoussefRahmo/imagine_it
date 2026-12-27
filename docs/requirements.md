@@ -1,7 +1,8 @@
 # Visual Mental-Imagery EEG System Requirements
 
-**Status:** Draft for review; rewrite pending advisor review
-**Version:** 0.1  
+**Status:** Draft for review; analysis plan and evaluation rules proposed below
+for advisor approval before confirmatory evaluation.
+**Version:** 0.2
 **Purpose:** Establish an agreed, testable target for the dataset-first,
 device-agnostic visual mental-imagery workflow.
 
@@ -88,7 +89,7 @@ Requirements marked **MUST** are required for the initial usable release.
 | FR-07 | MUST | The system validates datasets before training, including array dimensions, labels, class coverage, finite values, sample rate, and channel consistency. | Invalid fixtures fail with actionable errors; valid fixtures load successfully. |
 | FR-08 | MUST | Preprocessing is explicit, reproducible, and identical between training and inference; its parameters are saved with the model. | A saved model reloads its preprocessing configuration and produces the same predictions for the same input. |
 | FR-09 | MUST | The operator can train a model using only the configured training data and save the model together with class mapping, input shape, preprocessing, and software/configuration metadata. | A saved model can be loaded in a fresh process and correctly maps output indices back to category IDs. |
-| FR-10 | MUST | Evaluation keeps complete sessions out of training for the primary within-participant generalization result. Cross-person results, if implemented, must hold out complete participants. | The evaluation report identifies train/test session or participant IDs and tests prove there is no overlap. If the dataset lacks enough sessions, evaluation reports that limitation rather than silently using a leaky split. |
+| FR-10 | MUST | Within-session evaluation uses contiguous, class-balanced temporal blocks and a gap. Where data permit, also report leave-one-session-out and leave-one-participant-out results. | The report identifies temporal blocks and session/participant IDs, proves no train/test overlap, and explicitly reports when available sessions/participants are insufficient for held-out evaluation. |
 | FR-11 | MUST | Evaluation reports balanced accuracy, per-class results, confusion matrix, class counts, chance baseline, split definition, and uncertainty where estimable. | A report generated from a known fixture contains all required fields and identifies the evaluation split. |
 | FR-12 | MUST | Live prediction accepts only data matching the model's required channels, sampling rate, and window shape; incompatible input fails explicitly. | Tests cover valid input and mismatched channels/rate/window cases. |
 | FR-13 | MUST | The live workflow displays the stored image mapped to a predicted category and identifies the category to the operator. It must not describe image lookup as image generation. | An end-to-end test with a mock classifier selects the expected mapped image and category. |
@@ -182,3 +183,133 @@ investing in full implementation.
 Until these decisions are approved, implementation should use configurable
 values and synthetic/mock data for software tests, and must not present any
 model score as evidence of generalizable imagery decoding.
+
+## 10. Proposed analysis plan (advisor review required)
+
+This plan is a proposal to freeze the research questions, hypotheses, and
+models before confirmatory analysis. Results already produced from sub-03 are
+exploratory pilot results, not preregistered or confirmatory findings.
+Do not change model families, class definitions, success criteria, or split
+rules after inspecting further test results. If the plan needs revision,
+record the change and its rationale before collecting or evaluating
+confirmatory data.
+
+### Research questions
+
+- **Q1:** Can the picture category be decoded from EEG during pictorial
+  perception (positive control)?
+- **Q2:** Can the category be decoded during pictorial imagination, and how
+  reliably does performance generalize across participants?
+- **Q3:** How do accuracy and headset design (channel count and location)
+  relate, using perception data where signal exists?
+- **Q4:** Does a model trained on perception transfer to imagination?
+
+### Hypotheses and proposed success criteria
+
+- **H1:** Perception decoding is above chance for most participants; test the
+  group-level result at alpha = 0.05.
+- **H2:** Imagination decoding is above chance at group level using the same
+  group test. Near-chance performance is a valid reportable outcome.
+- **H3:** Accuracy drops as channels are reduced; posterior channels carry
+  most of the signal.
+- **H4:** Perception-to-imagination transfer is above chance (exploratory).
+
+The advisor/research team must approve how “most participants” and the
+group-level test are operationalized, including the confidence interval,
+missing-session handling, and multiplicity policy. Do not infer success from
+a single participant/session.
+
+### Fixed model set
+
+Use the following model families; do not add models in response to observed
+test scores:
+
+1. Band power per channel + scaled logistic regression with strong
+   regularization.
+2. CSP + LDA.
+3. Riemannian tangent space + logistic regression.
+4. EEGNet only after models 1-3 work, using a fixed small configuration and
+   fixed epochs.
+
+Time-window and channel choices must be made by nested cross-validation
+inside training folds only. The current implemented baseline is model 1;
+models 2-4 have not been implemented/evaluated under this plan.
+
+## 11. Fixed evaluation rules (advisor review required)
+
+These rules are intended to remain fixed once approved:
+
+- Report 1/3 chance for every three-class result; include trial counts per
+  class, fold count, and exact split definition beside every accuracy.
+- Primary within-participant folds hold out contiguous blocks of trials in
+  recording order. Each fold must have all classes in equal proportions in
+  both train and test. Leave a gap of trials between train and test blocks to
+  reduce leakage from slow temporal drift.
+- Also report leave-one-session-out for participants with two sessions and
+  leave-one-participant-out across participants.
+- If picture identity can be recovered, keep all repeats of a picture in one
+  fold. If identity cannot be recovered, state that limitation.
+- Fit scaling, feature selection, CSP, interpolation, and hyperparameter
+  selection using training-fold data only.
+- Report per-participant results, group mean and 95% confidence interval,
+  per-class results, per-complexity results, and a permutation test using the
+  same split as the observed analysis. Always report the permutation-null
+  mean; a mean far from chance indicates split bias.
+- Treat differences of a few percentage points cautiously with 24-50 trials
+  per class. Report uncertainty rather than over-interpreting small changes.
+- A near-chance result is valid. Report it honestly; do not search models
+  until one exceeds chance.
+- Label every result as perception or imagination. Imagination follows
+  perception of the same picture, so time-resolved analysis must assess
+  possible leftover perception activity.
+- Never present seen-image results as evidence of imagery decoding.
+
+The current pilot implementation uses a five-trial gap because the study
+organizes task trials in blocks of five. This exact gap and the number/minimum
+size of balanced folds still require advisor approval. The pilot scores
+already generated are exploratory and must not be described as confirming
+these hypotheses.
+
+## 12. Current pilot findings and unresolved data audit
+
+- The old sub-03 imagination score (22.7%) used nine test folds, each
+  containing only a single class. A 199-permutation shuffled-label diagnostic
+  had mean accuracy 32.9% (SD 4.8%), near 33.3% chance. This does not support
+  the claim that the old null mean was clearly below chance, but the split
+  still violates the balanced-fold rule.
+- With balanced contiguous blocks and a five-trial gap, sub-03 imagination
+  scored 32.7% versus 33.3% chance (three folds; 199-permutation p = 0.565;
+  null mean 33.3%). Pictorial perception scored 31.3% versus 33.3% (three
+  folds; p = 0.700; null mean 33.0%). These are one-session pilot outcomes.
+- A separate paired perception-versus-imagination task control scored 66.7%
+  versus 50% chance (five contiguous pair folds, five-pair gap; p = 0.005;
+  null mean 50.3%). Wilson et al. report an average 77% across visual
+  participant-sessions and 66% for sub-03/ses-03 with stratified five-fold
+  cross-validation over 50 iterations. This pilot is broadly similar for
+  sub-03 but is not an exact reproduction of their split/model.
+- Wilson et al. report 12 participants and 15 participant-sessions, whereas
+  the local dataset README says 13 participants and local `participants.tsv`
+  lists 12 IDs. This discrepancy remains unresolved. The local download has
+  three event sessions, but only sub-03/ses-03 has its preprocessed FIF
+  derivative. The three local raw `.set` files all lack companion `.fdt`
+  files.
+- Pictorial perception and imagination onsets are separated by about
+  3.42-3.50 seconds in sub-03/ses-03. Perception lasts three seconds and
+  imagination four seconds; the previous generic four-second perception
+  epoch overlapped the subsequent imagination onset. The current loader now
+  uses task-specific durations.
+- The 2024 Huang and Chang paper reports a different task: binary perception
+  versus imagination classification, not three-way semantic-category
+  decoding. It reports 94.9% mean accuracy for pictorial trials. It evaluates
+  multiple k-fold settings but does not establish block-, pair-, session-, or
+  participant-disjoint folds in the described methods; paired same-picture
+  trials may therefore cross folds. Its score is not directly comparable to
+  this project's category-decoding question.
+
+### References for advisor review
+
+- Wilson et al. (2023), [dataset paper](https://doi.org/10.1038/s41597-023-02287-9).
+- Huang et al. (2024), [A Spatio-Temporal Capsule Neural Network with
+  Self-Correlation Routing for EEG Decoding of Semantic Concepts of
+  Imagination and Perception Tasks](https://doi.org/10.3390/s24185988),
+  *Sensors*, 24(18), 5988.

@@ -1,5 +1,41 @@
 # Changelog
 
+## 2026-12-27 - Evaluation audit and pilot protocol
+
+- Added a reproducible Stage 0 JSON diagnostic for the legacy split, event
+  timing/sample alignment, local session inventory, missing raw `.fdt` files,
+  and the unresolved participant-count discrepancy.
+- Reproduced the legacy sub-03/ses-03 imagination score (22.7%). Across 199
+  shuffled-label permutations using the same folds, null mean accuracy was
+  32.9% (SD 4.8%; 5th-95th percentiles 25.3%-41.3%), near 33.3% chance. This
+  does not support the hypothesized depressed null, but each old test fold
+  contained only one class and therefore violated class-balanced evaluation.
+- Replaced the primary evaluation with balanced contiguous temporal blocks,
+  fold-local scaling, balanced training subsets, and a five-trial gap. The
+  sub-03 imagination result is 32.7% versus 33.3% chance (three folds,
+  p=0.565; null mean 33.3%); pictorial perception is 31.3% versus 33.3%
+  chance (three folds, p=0.700; null mean 33.0%).
+- Corrected perception epoch length from the old generic four seconds to the
+  dataset's three seconds; a four-second epoch overlaps the following
+  imagination onset by about 0.42-0.50 seconds in sub-03/ses-03.
+- Added a paired perception-versus-imagination task control using contiguous
+  pair blocks and a five-pair gap. It scored 66.7% versus 50% chance
+  (p=0.005; null mean 50.3%). This is not three-class semantic decoding.
+- Updated README and requirements draft with the pilot outcomes, split
+  interpretation, dataset inventory discrepancies, preregistration caveat,
+  evaluation rules, proposed hypotheses/models, limitations, and literature
+  comparison. All current pilot scores are exploratory, not confirmatory.
+- Reviewed Wilson et al. (2023) and Huang et al. (2024). Their reported
+  perception-versus-imagination results are distinct from category decoding
+  and are not directly comparable to this blocked pilot.
+
+### Needs advisor review
+
+- Approve the proposed analysis plan, fixed model set, success criteria,
+  group-level inference, exact five-trial gap, and balanced-fold construction
+  before confirmatory analyses. Resolve the `participants.tsv`/dataset
+  README/paper participant-count discrepancy and data coverage.
+
 ## 2026-12-27 - Device-agnostic rewrite started
 
 - Created branch `device-agnostic-rewrite` and committed the existing prototype unchanged as a checkpoint.
@@ -11,12 +47,17 @@
 - Added profile-driven resampling, filtering, notch filtering, and reference handling; profile settings replace hard-coded EEG analysis settings.
 - Added synthetic, leak-safe group-fold evaluation scaffolding and a closed-set class-to-image lookup.
 - Kept all downloaded dataset files under `data/`, which remains excluded from git.
-- Corrected the initial subject check to use sub-03: this snapshot has 13 participant directories/records in the README/participants metadata, not 12.
+- An initial inventory reported 13 participant directories/records. A later
+  audit found that local `participants.tsv` has 12 rows, the dataset README
+  says 13, and Wilson et al. report 12 participants; this remains unresolved.
 - Added a no-headset primary-dataset demo plan after confirming sub-03's preprocessed FIF derivatives and representative original stimulus images are listed in OpenNeuro.
 - Updated the README and requirements draft to prioritize public EEG loading and class-to-image demonstration over Muse 2 acquisition.
 - Implemented the primary-dataset demo: four-second pictorial task epochs, band-power features, scaled logistic regression, held-out class-by-complexity group folds, group-level permutation test, and an EEG/prediction/stimulus figure.
 - The demo's figure uses the predicted class to show a representative original dataset image; it does not claim the exact stimulus identity.
-- Ran the actual sub-03 imagery demo: 150 trials (50/class), 22.7% grouped out-of-fold accuracy and balanced accuracy versus 33.3% chance, permutation p=0.815 (199 permutations). This does not demonstrate above-chance class decoding.
+- Ran the original sub-03 imagery demo: 150 trials (50/class), 22.7%
+  out-of-fold accuracy and balanced accuracy versus 33.3% chance, permutation
+  p=0.815 (199 permutations). This historical result has since been
+  superseded because every original test fold contained one class.
 - Rewrote the README as a complete project and demo guide, including exact setup/run steps, signal-to-image pipeline, score interpretation, data provenance, synthetic-test-only scope, implemented functionality, and limitations/missing work.
 - Clarified that only the public ds004306 EEG/events/stimulus images enter the demonstration and reported metrics; synthetic signals remain confined to the mock adapter and unit-test fixtures.
 - Removed the unused Muse 2-specific acquisition, capture command, tests, and BrainFlow dependency because no headset has been selected. The generic adapter interface and test-only mock remain.

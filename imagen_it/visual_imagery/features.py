@@ -16,8 +16,12 @@ def band_power(
     ),
 ) -> tuple[np.ndarray, tuple[str, ...]]:
     """Compute log band power for every epoch and channel."""
-    if epochs.ndim != 3:
+    if epochs.ndim != 3 or not all(epochs.shape):
         raise ValueError("Epoch array must have shape (trials, channels, samples)")
+    if not np.isfinite(sampling_rate) or sampling_rate <= 0:
+        raise ValueError("Sampling rate must be finite and greater than zero")
+    if not np.isfinite(epochs).all():
+        raise ValueError("Epoch array contains non-finite EEG values")
     from numpy.fft import rfft, rfftfreq
 
     trial_count, channel_count, sample_count = epochs.shape

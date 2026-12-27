@@ -1,5 +1,5 @@
-muse4:
-  name: "4-channel Muse 2"
+four_channel:
+  name: "4-channel virtual headset"
   channels: [TP9, AF7, AF8, TP10]
   sampling_rate: 256
   reference: "average"

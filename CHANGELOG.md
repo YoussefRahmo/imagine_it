@@ -12,8 +12,12 @@
 - Added synthetic, leak-safe group-fold evaluation scaffolding and a closed-set class-to-image lookup.
 - Kept all downloaded dataset files under `data/`, which remains excluded from git.
 - Corrected the initial subject check to use sub-03: this snapshot has 13 participant directories/records in the README/participants metadata, not 12.
+- Added a no-headset primary-dataset demo plan after confirming sub-03's preprocessed FIF derivatives and representative original stimulus images are listed in OpenNeuro.
+- Updated the README and requirements draft to prioritize public EEG loading and class-to-image demonstration over Muse 2 acquisition.
+- Implemented the primary-dataset demo: four-second pictorial task epochs, band-power features, scaled logistic regression, held-out class-by-complexity group folds, group-level permutation test, and an EEG/prediction/stimulus figure.
+- The demo's figure uses the predicted class to show a representative original dataset image; it does not claim the exact stimulus identity.
+- Ran the actual sub-03 imagery demo: 150 trials (50/class), 22.7% grouped out-of-fold accuracy and balanced accuracy versus 33.3% chance, permutation p=0.815 (199 permutations). This does not demonstrate above-chance class decoding.
 
 ### Needs advisor review
 
-- `docs/requirements.md` has not yet been comprehensively rewritten for the new dataset and device-agnostic scope.
-- The README now describes the implemented device-agnostic foundation and remaining work; advisor review is still needed for protocol and feasibility claims.
+- `docs/requirements.md` was adjusted to specify the primary-dataset demo; advisor review remains needed for protocol and feasibility claims.

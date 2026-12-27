@@ -1,8 +1,9 @@
-# Imagine_it: Device-Agnostic Visual-Imagery EEG Prototype
+# Imagine_it: Primary-Dataset EEG-to-Image Demo
 
-Imagine_it is a research software prototype for closed-set visual mental
-imagery. A participant imagines one known item, EEG is classified into a
-configured class, and the system selects a stored image for that class.
+Imagine_it is a research prototype for closed-set visual-imagery EEG
+classification. The immediate goal is a no-headset demonstration using real
+EEG from the primary public dataset: predict one known class, then show a
+representative stored dataset image for that class.
 
 This project is **not** image reconstruction or unrestricted thought reading.
 A result only means that the tested EEG patterns were associated with the
@@ -10,22 +11,29 @@ prompted classes under the reported evaluation split.
 
 ## Current status
 
-The repository has begun a device-agnostic rewrite. The implemented foundation
-includes:
+The repository includes:
 
 - a common MNE `Raw`-style adapter interface;
-- a Muse 2 BrainFlow capture adapter;
 - a hardware-free mock acquisition adapter;
 - YAML device profiles for 4, 5, 8, 14, 19, 32, and 124-channel setups;
 - profile-driven resampling, filtering, notch filtering, and reference handling;
 - synthetic band-power feature extraction;
 - leave-one-group-out evaluation scaffolding;
 - closed-set predicted-class-to-stored-image lookup;
-- ds004306 event and subject verification tools.
+- ds004306 event and subject verification tools;
+- an end-to-end primary-dataset demo that loads preprocessed EEG, runs
+  grouped out-of-fold predictions, and creates an EEG-plus-image figure.
 
-The full EEG decoding experiment is not implemented yet. In particular,
-dataset epoch extraction, leakage-safe picture-level folds, model comparison,
-time-resolved analysis, and complete report generation remain future work.
+The demo is exploratory and does not establish generalization. The dataset's
+BIDS event labels identify class and complexity, but not unique picture IDs;
+therefore the current group split cannot guarantee that repeated pictures are
+kept in one fold. Cross-participant/session evaluation, model comparison, and
+time-resolved analysis remain future work.
+
+The semantic 3-class task here is different from simply distinguishing
+imagination from perception. It is a baseline for mapping EEG to the dataset's
+object categories, not evidence that this project outperforms the dataset
+authors' results; a fair comparison requires matching their split and metrics.
 
 The requirements draft is in
 [docs/requirements.md](docs/requirements.md). It is awaiting advisor review.
@@ -62,15 +70,16 @@ Tasks**, OpenNeuro `ds004306`.
 
 Sub-03 event timing confirms pictorial perception is followed about 3.45 to
 3.50 seconds later by the matching imagination event in the sampled pairs.
-Repeated picture IDs and block/session structure make picture/group-aware
-cross-validation essential.
+Sub-03 has 50 pictorial trials per class for each task in this session. The
+event labels provide class and complexity (not a unique picture ID), so the
+demo groups by class and complexity and explicitly reports that limitation.
 
-### Dataset snapshot limitation
+### Dataset file notes
 
-Only metadata and sub-03 event/channel files were downloaded during verification.
-The sub-03 `.set` references `sub3_sess3.fdt`, but that external binary was not
-available in the downloaded snapshot. The loader therefore reports a clear
-missing-data error instead of silently fabricating or altering the signal.
+The raw sub-03 `.set` references `sub3_sess3.fdt`, which is absent from the
+snapshot. The snapshot does include the authors' preprocessed split `.fif`
+derivative, which the demonstration uses. That derivative has been cleaned
+using the full montage; results from channel subsets are therefore optimistic.
 
 Keep downloaded data under `data/`. The repository ignores `data/`, and raw
 participant data must not be committed.
@@ -83,7 +92,7 @@ simulated subsets for:
 
 | Profile | Channels |
 |---|---:|
-| Muse 4 | 4 |
+| Four-channel subset | 4 |
 | Five-channel subset | 5 |
 | Occipital 8 | 8 |
 | 14-channel Emotiv-style subset | 14 |
@@ -100,21 +109,9 @@ Profile settings are loaded through
 [imagen_it/visual_imagery/devices.py](imagen_it/visual_imagery/devices.py).
 Nearest montage substitutions are reported rather than silently hidden.
 
-## Acquisition
+## Signal-to-image demo
 
-The Muse 2 adapter at
-[imagen_it/visual_imagery/muse2.py](imagen_it/visual_imagery/muse2.py) remains
-available for short raw-signal tests. It is only one adapter and does not
-represent the core analysis pipeline.
-
-The project also provides interfaces for:
-
-- public-dataset file loaders;
-- BrainFlow boards;
-- LSL streams;
-- hardware-free mock acquisition.
-
-No hardware is required for unit tests.
+No headset or hardware acquisition is needed to run the primary-dataset demo.
 
 ## Setup
 
@@ -137,15 +134,50 @@ Run the Stage-0 ds004306 subject summary:
 .\.venv\Scripts\python.exe -m imagen_it.visual_imagery.verify_ds004306
 ```
 
-Run the Muse 2 raw capture utility:
+### Download one participant and run the demo
+
+The preprocessed sub-03 FIF derivative is about 2.4 GB total. Check free disk
+space before downloading. This fetches one participant's BIDS files, the
+preprocessed EEG, and one representative image per class:
 
 ```powershell
-.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.capture --help
-.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.capture --output data\muse2_check.npz --seconds 10
+.\.venv\Scripts\python.exe -c "import openneuro; openneuro.download(dataset='ds004306', tag='1.0.1', target_dir=r'data\ds004306', include=['sub-03/**', 'derivatives/preprocessed/sub-03/ses-03/eeg/sub3_sess3_50_ica_eeg.fif', 'derivatives/preprocessed/sub-03/ses-03/eeg/sub3_sess3_50_ica_eeg-1.fif', 'stimuli/pictorial/highres/penguin/1.jpg', 'stimuli/pictorial/highres/guitar/17.JPEG', 'stimuli/pictorial/highres/flower/3.JPEG'])"
 ```
 
-The Muse 2 utility records unlabeled data. It cannot train or validate an
-imagery classifier.
+Then classify the pictorial-imagination EEG and create the demo figure:
+
+```powershell
+.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.primary_dataset_demo --task imagination
+```
+
+The result is saved to `results\primary_dataset_demo.png`. The figure shows
+one held-out EEG trial, its true and predicted classes, and a representative
+image selected by the predicted class. The command reports per-class trial
+counts, chance level, accuracy, per-class accuracy, and a group-level
+permutation p-value. The permutation shuffles class labels among the grouped
+fold units within complexity levels. Use `--task perception` for a separate
+perception demo.
+
+This is a single-participant/session exploration, not a cross-participant
+result. The selected image represents the predicted **class**; it is not
+claimed to be the exact picture shown in that trial because unique stimulus
+IDs are absent from the BIDS event labels.
+
+### First real-data result
+
+For the current `sub-03` / `ses-03` pictorial-imagination run:
+
+- 50 trials per class (penguin, guitar, flower); 150 total.
+- Nine-fold group CV, holding out one class-by-complexity group at a time.
+- Accuracy and balanced accuracy: **22.7%**; 3-class chance: **33.3%**.
+- Group-level permutation test (199 permutations, within complexity):
+  **p = 0.815**.
+- Per-class accuracy: flower 28%, guitar 24%, penguin 16%.
+
+This is below chance and does not show reliable semantic-class decoding.
+It is useful as an honest pipeline/feasibility demonstration, not as evidence
+of an improved scientific result. The exact picture IDs are missing from these
+event labels, and this single-session estimate has no confidence interval yet.
 
 ## Evaluation rules
 
@@ -181,7 +213,14 @@ can be decoded.
 - Frontal and temporal consumer channels may miss posterior visual-cortex
   activity.
 - The public dataset license and snapshots must be checked before redistribution.
-- No public dataset in this repository demonstrates Muse 2 imagery decoding.
+- No cross-participant imagery performance has been established.
+
+## References
+
+- Wilson et al. (2023), [EEG-based BCI Dataset of Semantic Concepts for
+  Imagination and Perception Tasks](https://doi.org/10.1038/s41597-023-02287-9).
+- OpenNeuro dataset [ds004306 v1.0.1](https://doi.org/10.18112/openneuro.ds004306.v1.0.1),
+  CC0.
 
 ## Privacy and research use
 

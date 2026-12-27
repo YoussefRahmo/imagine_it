@@ -2,15 +2,15 @@
 
 **Status:** Draft for review; rewrite pending advisor review
 **Version:** 0.1  
-**Purpose:** Establish an agreed, testable target for the
+**Purpose:** Establish an agreed, testable target for the dataset-first,
 device-agnostic visual mental-imagery workflow.
 
 ## 1. Project summary
 
-The system will record EEG while a participant imagines one item from a
-predefined set of visual categories. It will train and evaluate a classifier
-on labeled trials, then use a live prediction to select and display an image
-mapped to the predicted category.
+The system will first load public, labeled EEG and demonstrate an end-to-end
+closed-set classifier that maps an EEG trial to a known category and stored
+class image without requiring a headset. It may later record EEG from
+supported acquisition devices.
 
 The initial product is a **closed-set classifier with image lookup**. It will
 not reconstruct arbitrary images, read unrestricted thoughts, or be presented
@@ -20,7 +20,8 @@ as a clinical or diagnostic system.
 
 ### In scope
 
-- Muse 2 EEG acquisition.
+- Public-dataset EEG loading and validation.
+- Optional device acquisition through independent adapters.
 - A controlled, cued mental-imagery collection protocol.
 - Labeled, session-aware EEG datasets.
 - Signal quality checks and reproducible preprocessing.
@@ -40,8 +41,8 @@ as a clinical or diagnostic system.
 
 ## 3. Definitions
 
-- **Class/category:** One configured target such as `table`, `vase`, or
-  `flower`.
+- **Class/category:** One configured target such as `penguin`, `guitar`, or
+  `flower` for the primary dataset.
 - **Trial:** A defined task interval with a recorded cue, imagery period, and
   label.
 - **Session:** A separate recording visit or recording block, identified so it
@@ -53,22 +54,23 @@ as a clinical or diagnostic system.
 
 ## 4. Assumptions and constraints
 
-1. The initial headset is Muse 2, nominally providing TP9, AF7, AF8, and TP10
-   at 256 Hz through the selected acquisition API. The software must query and
-   record the actual board configuration rather than silently assuming it.
+1. The initial no-hardware demonstration uses Wilson et al.'s OpenNeuro
+   `ds004306` pictorial imagination and perception data. Hardware is not
+   required to run the demo.
 2. The first model is intended to be **participant-specific**. Cross-person
    generalization is a separate research objective.
 3. Each category will have multiple labeled trials, and each category maps to
    one or more user-supplied output images.
-4. An experimenter or approved protocol supplies the cue. During the imagery
-   interval, the participant should not be looking at the target image; cue
-   timing and visual presentation must be finalized during protocol design.
-5. There is no known compatible, ready-to-use dataset in this project with
-   Muse 2 signals labeled by imagined object. Required data must be collected
-   or sourced and independently checked.
-6. Muse 2's limited channel coverage may not contain features that reliably
-   distinguish the selected imagined categories. Scientific feasibility is
-   not guaranteed by successful software implementation.
+4. Future new-data collection requires an experimenter or approved protocol
+   to supply the cue. During the imagery interval, the participant should not
+   be looking at the target image; cue timing and visual presentation must be
+   finalized during protocol design.
+5. The primary dataset has only class and complexity in its BIDS event labels,
+   not a unique picture ID. Exact repeated-picture grouping cannot be
+   guaranteed from these labels alone.
+6. The authors' preprocessed derivatives include full-montage cleaning and
+   interpolation. Virtual low-channel results from those files are optimistic
+   and do not model real consumer-device signal quality.
 
 ## 5. Functional requirements
 
@@ -78,9 +80,9 @@ Requirements marked **MUST** are required for the initial usable release.
 | ID | Priority | Requirement | Acceptance evidence |
 |---|---|---|---|
 | FR-01 | MUST | The operator can define a finite set of category IDs, human-readable names, and output image paths without editing model code. | A valid manifest loads; duplicate IDs, missing images, and invalid paths produce clear errors. |
-| FR-02 | MUST | The acquisition workflow can connect to a Muse 2, report connection status and actual EEG channels/sample rate, and report connection failures explicitly. | Hardware integration test or documented device test shows the reported board and channels; unavailable hardware produces a clear non-success result. |
-| FR-03 | MUST | A collection session can run a configured number of labeled imagery trials per category with defined cue, imagery, and inter-trial timing. | A simulated or device-backed run records the configured trial count, labels, and timing for every trial. |
-| FR-04 | MUST | Trial order can be randomized or counterbalanced according to the selected protocol, and the order/seed is recorded. | Repeating a run with the same seed reproduces the schedule; a different seed can produce a different schedule. |
+| FR-02 | MUST | The public-dataset workflow loads EEG, events, and class-mapped images without physical hardware, and reports missing or incompatible files explicitly. | A no-headset end-to-end dataset demo makes a held-out prediction and creates a figure linking the EEG trial to the predicted class image. |
+| FR-03 | MUST | The public-dataset workflow loads the selected pictorial imagination or perception trials as labeled MNE epochs and preserves their event metadata. New trial collection is a later feature. | A no-headset run loads the expected classes, task, complexity labels, event onsets, and sample counts from BIDS. |
+| FR-04 | MUST | Evaluation uses group-wise splits rather than random trial splits, and records the grouping rule and random seed. | Repeating evaluation with the same seed reproduces the splits and predictions; no group appears in both train and test for a fold. |
 | FR-05 | MUST | Each trial records its category label, participant/session identifiers, event times or sample indices, channel names, sampling rate, and relevant protocol/configuration metadata. | A saved dataset can be reopened and its metadata and trial alignment verified. |
 | FR-06 | MUST | Raw recordings are retained separately from derived/filtered data; data-quality problems such as missing samples or invalid channels are surfaced and flagged. | Tests verify raw data is not overwritten and injected data gaps or invalid channel layouts are flagged or rejected. |
 | FR-07 | MUST | The system validates datasets before training, including array dimensions, labels, class coverage, finite values, sample rate, and channel consistency. | Invalid fixtures fail with actionable errors; valid fixtures load successfully. |
@@ -107,7 +109,7 @@ Requirements marked **MUST** are required for the initial usable release.
 | NFR-06 | MUST | **Reproducibility:** Training/evaluation randomness and configuration are recorded; a documented environment setup is available. | Re-running a deterministic test fixture with the same seed/configuration yields the same split and equivalent metrics within defined numeric tolerance. |
 | NFR-07 | MUST | **Maintainability:** Acquisition, experiment protocol, dataset handling, modeling, and presentation code must remain separable so each part can be tested and changed independently. | Automated tests can exercise acquisition and data/model components independently, without requiring a physical headset for every test. |
 | NFR-08 | MUST | **Usability:** An operator can follow the collection and live-prediction instructions without needing to infer trial timing, data location, or failure state. | A new operator completes a documented test run using the instructions and can identify incomplete/failed runs. |
-| NFR-09 | MUST | **Compatibility:** The supported OS, Python version, Muse 2 connection method, and dependency versions are documented and tested. | A clean supported environment can install dependencies and pass automated tests; physical hardware support is recorded separately. |
+| NFR-09 | MUST | **Compatibility:** The supported OS, Python version, dataset-loading method, and dependency versions are documented and tested. | A clean supported environment can install dependencies and pass automated tests; physical hardware support is optional and recorded separately. |
 | NFR-10 | MUST | **Performance transparency:** Acquisition loss, processing time, prediction-window duration, and end-to-end latency are measured and reported during validation. No real-time latency target is claimed before measuring the selected pipeline and hardware. | A validation run records these measurements; a target is agreed and added before release if a specific response-time promise is required. |
 | NFR-11 | SHOULD | **Extensibility:** Adding a category or changing its output image should not require changing model architecture code. | A new valid manifest entry is accepted and appears in data/model label mapping without source edits. |
 
@@ -144,19 +146,19 @@ return to requirements or design when evidence requires it.
 
 | Phase | Deliverable | Exit gate |
 |---|---|---|
-| 0. Feasibility and research protocol | Confirmed target classes, Muse 2 connection test, cue/timing protocol draft, risks, and research/ethics constraints. | Advisor agrees the question and pilot are worth testing; no claim that classification is already feasible. |
+| 0. Feasibility and research protocol | Verified public-dataset files, event labels, target classes, risks, and research/ethics constraints. | Advisor agrees the research question and evaluation plan are worth testing; no claim that classification is already feasible. |
 | 1. Requirements | Reviewed and approved version of this document, including class set, operating platform, target user, privacy, and scientific success criteria. | Open decisions are resolved or assigned an owner/date. |
 | 2. System and experiment design | Architecture, trial protocol, data schema, image manifest, preprocessing plan, evaluation split, and UI workflow. | Design review checks every MUST requirement has a planned implementation and test. |
-| 3. Vertical prototype / pilot | Minimal Muse 2 capture, labeled pilot data, quality checks, and baseline evaluation on held-out sessions. | Data can be recorded/reloaded without silent loss; feasibility evidence is reviewed before scaling collection. |
+| 3. Vertical prototype / pilot | Public-dataset loader, no-headset EEG-to-class-to-image demo, quality checks, and grouped baseline evaluation. | Dataset trials can be loaded and evaluated without silent loss; feasibility evidence is reviewed before new data collection. |
 | 4. Full implementation | Collection, dataset validation, training, session-aware evaluation, model persistence, live prediction, image lookup, and reports. | Requirement-to-test traceability is complete; automated and integration tests pass. |
 | 5. Verification and validation | System test report, operator trial, hardware test, measured latency/data quality, and research evaluation. | Software requirements pass; scientific claims match held-out evidence and limitations are documented. |
 | 6. Release and maintenance | Versioned release, setup guide, known limitations, data handling guidance, and change log. | A clean installation reproduces the documented workflow. |
 
 At each gate, changes prompted by evidence should be handled as controlled
 updates to requirements/design, rather than hidden scope changes. If the pilot
-shows the Muse 2 montage or protocol cannot support the research target, the
-team should revisit the sensor, task, or claim before investing in full
-implementation.
+shows the available task, data quality, or evaluation design cannot support
+the research target, the team should revisit the protocol or claim before
+investing in full implementation.
 
 ## 9. Decisions to resolve before implementation
 
@@ -179,4 +181,4 @@ implementation.
 
 Until these decisions are approved, implementation should use configurable
 values and synthetic/mock data for software tests, and must not present any
-model score as evidence of real Muse 2 imagery performance.
+model score as evidence of generalizable imagery decoding.

@@ -23,7 +23,7 @@
       "previous_task_end_gap_min_seconds": 0.7353515625,
       "previous_task_end_gap_median_seconds": 0.7646484375,
       "previous_task_end_gap_max_seconds": 2.314453125,
-      "previous_task_ends_under_0.5_seconds_before_onset": 0,
+      "previous_events_ending_under_0.5_seconds_before_onset": 0,
       "baseline_overlap_trial_count": 0,
       "preceding_explicit_rest_marker_count": 3
     },
@@ -32,7 +32,7 @@
       "previous_task_end_gap_min_seconds": 0.7333984375,
       "previous_task_end_gap_median_seconds": 0.765625,
       "previous_task_end_gap_max_seconds": 2.3193359375,
-      "previous_task_ends_under_0.5_seconds_before_onset": 0,
+      "previous_events_ending_under_0.5_seconds_before_onset": 0,
       "baseline_overlap_trial_count": 0,
       "preceding_explicit_rest_marker_count": 3
     },
@@ -41,25 +41,25 @@
       "previous_task_end_gap_min_seconds": 0.7255859375,
       "previous_task_end_gap_median_seconds": 0.7626953125,
       "previous_task_end_gap_max_seconds": 2.3095703125,
-      "previous_task_ends_under_0.5_seconds_before_onset": 0,
+      "previous_events_ending_under_0.5_seconds_before_onset": 0,
       "baseline_overlap_trial_count": 0,
       "preceding_explicit_rest_marker_count": 1
     },
     "sub-015/ses-02": {
       "perception_trials": 150,
       "previous_task_end_gap_min_seconds": 0.728515625,
-      "previous_task_end_gap_median_seconds": 0.765625,
+      "previous_task_end_gap_median_seconds": 0.76611328125,
       "previous_task_end_gap_max_seconds": 2.3134765625,
-      "previous_task_ends_under_0.5_seconds_before_onset": 0,
+      "previous_events_ending_under_0.5_seconds_before_onset": 0,
       "baseline_overlap_trial_count": 0,
       "preceding_explicit_rest_marker_count": 2
     },
     "sub-018/ses-01": {
       "perception_trials": 90,
       "previous_task_end_gap_min_seconds": 0.7275390625,
-      "previous_task_end_gap_median_seconds": 0.7626953125,
+      "previous_task_end_gap_median_seconds": 0.76318359375,
       "previous_task_end_gap_max_seconds": 2.314453125,
-      "previous_task_ends_under_0.5_seconds_before_onset": 0,
+      "previous_events_ending_under_0.5_seconds_before_onset": 0,
       "baseline_overlap_trial_count": 0,
       "preceding_explicit_rest_marker_count": 2
     }

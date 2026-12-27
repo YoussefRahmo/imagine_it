@@ -145,7 +145,7 @@ class, inferred duration, and gap are in the CSV. Each perception row also
 contains every BIDS marker from the preceding six seconds; the most recent
 task event is tracked separately from an intervening rest marker.
 
-| Session | Image predecessors | Text | Audio | Rest/other markers | Min/median/max gap from previous inferred task end (s) | Task ends <0.5 s before onset | Baseline overlap |
+| Session | Image predecessors | Text | Audio | Rest/other markers | Immediate predecessor end-gap min/median/max (s) | Events end <0.5 s before onset | Baseline overlap |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | sub-03/ses-03 | 121 | 14 | 12 | 3 | 0.735 / 0.765 / 2.314 | 0 | 0 |
 | sub-010/ses-01 | 121 | 12 | 14 | 3 | 0.733 / 0.766 / 2.319 | 0 | 0 |
@@ -153,12 +153,15 @@ task event is tracked separately from an intervening rest marker.
 | sub-015/ses-02 | 120 | 16 | 12 | 2 | 0.729 / 0.766 / 2.313 | 0 | 0 |
 | sub-018/ses-01 | 73 | 9 | 6 | 2 | 0.728 / 0.763 / 2.314 | 0 | 0 |
 
-The inferred previous task ends at least about 0.726 seconds before the next
+The closest preceding task end is at least about 0.726 seconds before the next
 perception marker. Since baseline starts 0.5 seconds before that marker, it
-begins at least about 0.226 seconds after the previous task is inferred to
-end. Thus there is **no interval overlap**, but the short quiet gap does not
-rule out lingering neural activity. This is an inferred timeline, not a
-measured stimulus-duration column in BIDS.
+begins at least about 0.226 seconds after the prior task is inferred to end.
+Thus there is **no interval overlap**, but the short quiet gap does not rule
+out lingering neural activity. Immediate non-task marker gaps use their
+zero-valued BIDS duration; task-overlap checks instead examine every
+preceding inferred task interval, including across an intervening rest
+marker. This is an inferred timeline, not a measured stimulus-duration
+column in BIDS.
 
 ## 3. Evoked response and event timing
 
@@ -198,10 +201,11 @@ All entries below are perception controls, not H1 category results. For
 three-class scores, chance is 0.333. The EEG baseline model uses 124 channels
 and 32 time samples from `[-0.5,0)`. Each control uses that session's same
 class-balanced blocked folds and five-trial gap. Test counts are summed
-across the held-out folds; each listed class has the same count. Every null
-uses 199 within-test-block label permutations and fixed out-of-fold
+across the held-out folds; each listed class has the same count. Three-class
+nulls use 199 within-test-block label permutations and fixed out-of-fold
 predictions. An interval outside a session's 5th-95th null is flagged in the
-table; both high and low departures are shown.
+table; both high and low departures are shown. The paired binary control
+uses separate contiguous pair folds, detailed below.
 
 | Session | Trials (F/G/P) | Test trials/class; folds | Baseline EEG BA [null 5th-95th] | Linear order BA [null 5th-95th] | Previous pictorial class BA [null 5th-95th] | Detrended channel-mean BA [null 5th-95th] | Baseline vs stimulus BA |
 |---|---|---|---|---|---|---|---:|

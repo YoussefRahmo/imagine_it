@@ -215,6 +215,20 @@ def _timeline_rows(events: pd.DataFrame, cache: object) -> list[dict[str, object
             if previous is not None and immediate_duration is not None
             else None
         )
+        immediate_event_duration = (
+            immediate_duration
+            if immediate_duration is not None
+            else (
+                float(previous["duration"]) if previous is not None else None
+            )
+        )
+        immediate_event_end_gap = (
+            float(current["onset"])
+            - float(previous["onset"])
+            - immediate_event_duration
+            if previous is not None and immediate_event_duration is not None
+            else None
+        )
         descriptor = previous_task["parsed_task"] if previous_task is not None else None
         previous_task_onset = (
             float(previous_task["onset"]) if previous_task is not None else None
@@ -224,9 +238,18 @@ def _timeline_rows(events: pd.DataFrame, cache: object) -> list[dict[str, object
             if previous_task is not None
             else None
         )
+        latest_prior_task_end = (
+            max(
+                float(events.iloc[index]["onset"])
+                + float(events.iloc[index]["inferred_duration_seconds"])
+                for index in preceding_task_indices
+            )
+            if preceding_task_indices
+            else None
+        )
         previous_end_gap = (
-            float(current["onset"]) - previous_task_onset - previous_duration
-            if previous_task_onset is not None and previous_duration is not None
+            float(current["onset"]) - latest_prior_task_end
+            if latest_prior_task_end is not None
             else None
         )
         modality = descriptor["modality"] if descriptor is not None else None
@@ -325,6 +348,7 @@ def _timeline_rows(events: pd.DataFrame, cache: object) -> list[dict[str, object
             "previous_task_inferred_duration_seconds": previous_duration,
             "gap_from_previous_task_end_seconds": previous_end_gap,
             "immediate_previous_task_end_gap_seconds": immediate_task_end_gap,
+            "immediate_previous_event_end_gap_seconds": immediate_event_end_gap,
             "previous_task_overlaps_baseline_seconds": overlap_seconds,
             "baseline_overlaps_previous_task": bool(overlap_seconds > 1e-9),
             "previous_event_is_explicit_rest_marker": bool(
@@ -972,11 +996,7 @@ def run_development_diagnostics(
             (timeline_frame["participant"] == participant)
             & (timeline_frame["session"] == session)
         ]
-        gaps = (
-            subset["immediate_previous_task_end_gap_seconds"]
-            .dropna()
-            .astype(float)
-        )
+        gaps = subset["immediate_previous_event_end_gap_seconds"].dropna().astype(float)
         overlap_summary[f"{participant}/{session}"] = {
             "perception_trials": int(len(subset)),
             "previous_task_end_gap_min_seconds": (
@@ -988,7 +1008,7 @@ def run_development_diagnostics(
             "previous_task_end_gap_max_seconds": (
                 float(gaps.max()) if not gaps.empty else None
             ),
-            "previous_task_ends_under_0.5_seconds_before_onset": int(
+            "previous_events_ending_under_0.5_seconds_before_onset": int(
                 np.count_nonzero(gaps < 0.5)
             ),
             "baseline_overlap_trial_count": int(

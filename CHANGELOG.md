@@ -7,9 +7,10 @@
   zero. No inferred previous-task interval overlaps the `[-0.5, 0)` baseline,
   although the shortest inferred quiet gap before baseline is about 0.23 s.
 - Added a reproducible development-only diagnostics runner, full
-  perception-trial timeline CSV, five pooled posterior ERP plots, sequence
-  and carry-over controls, fixed-fold permutation intervals, group
-  participant-bootstrap summaries, and a sub-018 channel-quality audit.
+  perception-trial timeline CSV (including six seconds of prior markers and
+  task intervals across intervening rest markers), five pooled posterior ERP
+  plots, sequence/carry-over controls, fixed-fold permutation intervals,
+  group participant-bootstrap summaries, and a sub-018 channel-quality audit.
 - Found baseline-category balanced accuracy above the group permutation
   interval (mean 0.384; group null 0.334, 5th-95th 0.299-0.371; p=0.015).
   Trial order alone exceeds its session null in sub-010/ses-01. Baseline-

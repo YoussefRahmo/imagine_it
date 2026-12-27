@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-27 - Lock v2 sanity and exclusion gates
+
+- Added `docs/analysis_plan_locked_v2.md` without changing the v1 plan or tag.
+  Committed and tagged v2 before any further H1 work or confirmatory access.
+- Replaced qualitative preflight expectations with explicit per-session
+  thresholds: baseline-versus-stimulus balanced accuracy >=0.85; baseline
+  category within its 5th-95th 199-permutation interval; and both
+  trial-order-only and combined order/previous-class controls within their
+  own null intervals.
+- Defined session exclusions before category scoring, participant-equal
+  group sanity checks, a three-of-four development-participant minimum, and
+  a six-confirmatory-participant minimum. A failed group gate stops category
+  analysis.
+- Kept the v1 event marker, `[-0.5,0)` baseline, model families, windows,
+  nested folds, H1 decision rule, and Holm-corrected confirmatory procedure.
+  Advisor approval remains pending.
+- The numeric thresholds were selected using development-only diagnostics;
+  development estimates are consequently biased, while confirmatory
+  participants remain unopened. The v2 sanity rerun is still required;
+  H1/H2 and confirmatory analyses remain stopped.
+
 ## 2026-12-27 - Development-only leakage and timing diagnostics
 
 - Parsed every preceding event modality (pictorial, orthographic, auditory)

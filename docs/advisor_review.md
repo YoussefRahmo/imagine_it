@@ -1,6 +1,7 @@
 # Advisor Review: EEG Perception Positive Control
 
-**Status:** Awaiting advisor approval.
+**Status:** Awaiting advisor approval of v2; v1 remains preserved at its
+original tag.
 **Scope:** Proposal for a no-headset analysis of ds004306.
 
 ## Question and hypotheses
@@ -19,9 +20,11 @@ The dataset tree has 12 participants and 15 participant-sessions. Four
 participants are reserved for development (`sub-03`, `sub-010`, `sub-015`,
 `sub-018`); eight are confirmatory. Previously examined `sub-03` and
 `sub-015` are development-only; seed 42 selects the other development IDs.
-Both sessions of a participant stay in that participant's assigned set.
-Confirmatory data remain unopened until the exact plan is committed and
-tagged `analysis-plan-v1`.
+Both sessions of a participant stay in that participant's assigned set. The
+v1 protocol was committed and tagged before confirmatory data access; v2 now
+locks the additional sanity and exclusion rules. Confirmatory data remain
+unopened until the exact v2 plan is committed and tagged
+`analysis-plan-v2`.
 
 The perception positive control uses 1-30 Hz data as preserved by the
 preprocessed FIF, low-pass 30 Hz, 64 Hz sampling, and stimulus-locked
@@ -41,15 +44,15 @@ permutation-null means, and a 95% bootstrap interval over participants.
 
 ## Success, uncertainty, and risks
 
-The development positive control passes if mean participant balanced
-accuracy is above 1/3 and a one-sided one-sample t-test gives `p < 0.05`.
-If it fails after this one fixed model round, stop; do not add models, open
-confirmatory data, or analyze new-feature imagination results. Confirmatory
-H1 and H2 use Holm correction at family-wise alpha 0.05. At 150 trials
-(50/class), nominal single-participant uncertainty near chance is about
-+/-7.5 percentage points, likely larger with temporal dependence; group
-uncertainty over four development/eight confirmatory participants is the
-primary evidence.
+After the v2 sanity gate passes, the development H1 positive control passes
+if mean participant balanced accuracy is above 1/3 and a one-sided
+one-sample t-test gives `p < 0.05`. If it fails after this one fixed model
+round, stop; do not add models, open confirmatory data, or analyze
+new-feature imagination results. Confirmatory H1 and H2 use Holm correction
+at family-wise alpha 0.05. At 50 trials/class, nominal chance-level
+balanced-accuracy standard error is about 6.7 percentage points, or about
+13.1 points for an approximate 95% margin under an independent-binomial
+model; temporal dependence can make uncertainty larger.
 
 Risks include the 12-versus-13 participant metadata discrepancy, missing
 unique picture IDs, repeated perception/imagination pictures, residual
@@ -70,6 +73,76 @@ the effective filter metadata for every session.
 5. Approve that H3 virtual channel subsets are reported as optimistic
    upper bounds, not real-headset performance.
 
-The detailed, reproducible procedure and confirmatory stop rule are in
-`analysis_plan_locked.md`. Advisor approval is pending; the analysis is not
-presented as a preregistered or independently approved study.
+The detailed v1 procedure is in `analysis_plan_locked.md`; the current v2
+procedure is in `analysis_plan_locked_v2.md`. Advisor approval is pending;
+the analysis is not presented as a preregistered or independently approved
+study.
+
+## Development-only diagnostics and locked v2 changes
+
+The corrected all-modality event timeline inferred task durations from the
+paper because BIDS durations are zero. It found no overlap with `[-0.5,0)`;
+the closest prior task ends about 0.726 seconds before the perception
+marker, leaving about 0.226 seconds before baseline starts. Pooled posterior
+ERP peaks fall at 109-234 ms in all five sessions. The authors' code uses
+event annotations as epoch starts, but neither the paper nor accessible
+code reports a photodiode or measured display latency, so the BIDS event
+marker remains the onset without a numeric correction.
+
+The baseline-category participant mean is 0.384 (chance 0.333; participant
+bootstrap 95% CI 0.355-0.407), above the group block-permutation interval
+0.299-0.371 (null mean 0.334, p=0.015). Sub-03/ses-03 is above its own
+session null. Baseline-versus-stimulus scores range from 0.550 to 0.940;
+only sub-015/ses-01 is at least 0.85. Trial order alone is above its session
+null in sub-010/ses-01 (0.378 vs 0.367 at the 95th percentile), while
+participant-level sequence controls are within their group nulls. Previous
+class controls do not consistently explain the baseline result.
+
+For sub-018, baseline and early-stimulus RMS are 7.37 and 8.59 µV; no
+channel crossed the relative flat/noisy screen, the BIDS channel table marks
+128 rows good, and the derivative has no marked bad channels or BAD/EDGE
+annotations. Interpolation provenance is unavailable. Its pooled ERP
+contains a PO3 -2.37 µV deflection at 109 ms, so the 0.550 binary control is
+not explained by an identified gross onset or channel-quality defect.
+
+Plan v2 retains the v1 onset, `[-0.5,0)` baseline, H1 models, candidate
+windows, nested folds, and confirmatory Holm procedure. It adds:
+
+- Per-session baseline-versus-stimulus balanced accuracy **>= 0.85**.
+- Per-session baseline-category score inside its own **5th-95th percentile**
+  of 199 fixed-fold label permutations.
+- Two sequence-only controls—linear trial order and order plus the previous
+  annotated task class—each inside its own **5th-95th percentile** null.
+- Exclusion from H1/H2 before category scoring when a session fails any of
+  these checks; participant means remain equal-weighted across eligible
+  sessions.
+- A group sanity gate: binary-control participant mean >=0.85, baseline and
+  sequence group controls inside their group null intervals, and at least
+  three of four development participants with an eligible session.
+  Confirmatory analysis is underpowered and not tested if fewer than six
+  participants remain.
+
+The thresholds were selected after seeing development-only results.
+Development scores are therefore biased; confirmatory participants remain
+unopened and provide the unbiased test. The initial diagnostics imply only
+sub-015/ses-01 meets every session threshold, the baseline group check fails,
+and the binary group mean is 0.753. The plan requires a post-tag v2 sanity
+rerun; no H1/H2 search has been run.
+
+### New decisions requested from the advisor
+
+1. Approve the 0.85 per-session and group binary positive-control threshold.
+2. Approve the 5th-95th permutation-interval rule for baseline and both
+   sequence controls, including treating a below-null sequence score as a
+   failed control.
+3. Approve excluding a session from both H1 and H2 when any session gate
+   fails, and the group limits of at least three development and six
+   confirmatory participants.
+4. Approve the group-level baseline/sequence null procedure and the
+   participant-equal group binary rule.
+5. Approve retaining the BIDS event marker and `[-0.5,0)` baseline without
+   an onset correction or window tuning.
+
+The H1 search remains stopped until the locked v2 sanity checks pass. A
+failed check is a valid finding; it does not justify tuning a classifier or
+opening confirmatory data.

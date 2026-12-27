@@ -1,9 +1,9 @@
 # Visual Mental-Imagery EEG System Requirements
 
-**Status:** Draft for review  
+**Status:** Draft for review; rewrite pending advisor review
 **Version:** 0.1  
-**Purpose:** Establish an agreed, testable target before implementing the
-Muse 2 visual mental-imagery workflow.
+**Purpose:** Establish an agreed, testable target for the
+device-agnostic visual mental-imagery workflow.
 
 ## 1. Project summary
 

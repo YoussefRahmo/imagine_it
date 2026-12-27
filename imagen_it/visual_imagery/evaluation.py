@@ -159,6 +159,51 @@ def balanced_contiguous_splits(
     return splits
 
 
+def nested_contiguous_splits(
+    labels: Sequence[str],
+    *,
+    outer_n_splits: int = 5,
+    outer_min_test_per_class: int = 5,
+    inner_n_splits: int = 5,
+    inner_min_test_per_class: int = 2,
+    gap_trials: int = 5,
+    seed: int = 7,
+) -> list[tuple[np.ndarray, np.ndarray, list[tuple[np.ndarray, np.ndarray]]]]:
+    """Build nested balanced time-block folds and reject discontinuous inner tests."""
+    label_array = np.asarray(labels)
+    outer_splits = balanced_contiguous_splits(
+        label_array,
+        n_splits=outer_n_splits,
+        min_test_per_class=outer_min_test_per_class,
+        gap_trials=gap_trials,
+        seed=seed,
+    )
+    nested_splits: list[
+        tuple[np.ndarray, np.ndarray, list[tuple[np.ndarray, np.ndarray]]]
+    ] = []
+    for outer_index, (outer_train, outer_test) in enumerate(outer_splits):
+        local_splits = balanced_contiguous_splits(
+            label_array[outer_train],
+            n_splits=inner_n_splits,
+            min_test_per_class=inner_min_test_per_class,
+            gap_trials=gap_trials,
+            seed=seed + 1000 + outer_index,
+        )
+        inner_splits = [
+            (outer_train[inner_train], outer_train[inner_test])
+            for inner_train, inner_test in local_splits
+            if inner_test.size > 0
+            and np.all(np.diff(outer_train[inner_test]) == 1)
+        ]
+        if len(inner_splits) < 2:
+            raise ValueError(
+                f"Outer fold {outer_index} has fewer than two valid contiguous "
+                "inner folds after preserving original trial order"
+            )
+        nested_splits.append((outer_train, outer_test, inner_splits))
+    return nested_splits
+
+
 def grouped_accuracy(
     estimator: object,
     features: np.ndarray,

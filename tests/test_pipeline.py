@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import subprocess
 
 import mne
 import matplotlib.pyplot as plt
@@ -17,6 +18,7 @@ from imagen_it.visual_imagery.devices import load_profiles, select_profile_chann
 from imagen_it.visual_imagery.evaluation import (
     balanced_contiguous_splits,
     grouped_accuracy,
+    nested_contiguous_splits,
 )
 from imagen_it.visual_imagery.features import band_power
 from imagen_it.visual_imagery.image_lookup import lookup_image
@@ -24,6 +26,11 @@ from imagen_it.visual_imagery.loader import read_eeglab_set
 from imagen_it.visual_imagery.preprocessing import preprocess_raw
 from imagen_it.visual_imagery.task_control import contiguous_pair_splits
 from imagen_it.visual_imagery.stage0_diagnostics import _sample_onset_alignment
+from imagen_it.visual_imagery.participants import (
+    canonical_participant_id,
+    split_participants,
+)
+from imagen_it.visual_imagery.locking import require_analysis_plan_lock
 from imagen_it.visual_imagery.primary_dataset_demo import (
     DemoResult,
     _group_permutation_test,
@@ -165,6 +172,98 @@ def test_stage0_checks_event_sample_onset_alignment(tmp_path: Path) -> None:
     assert result["max_absolute_difference_samples"] == 0.0
 
 
+def test_participant_split_is_deterministic_disjoint_and_keeps_sessions_together() -> None:
+    """Participant identity, not session rows, determines the fixed data split."""
+    participant_ids = [
+        "sub-03",
+        "sub-08",
+        "sub-10",
+        "sub-11",
+        "sub-12",
+        "sub-13",
+        "sub-14",
+        "sub-15",
+        "sub-16",
+        "sub-17",
+        "sub-18",
+        "sub-19",
+    ]
+    development, confirmatory = split_participants(
+        participant_ids,
+        seed=42,
+        previously_explored=("sub-03", "sub-15"),
+    )
+    manifest = json.loads(
+        (ROOT / "configs" / "participant_split.json").read_text(encoding="utf-8")
+    )
+
+    assert development == ("sub-010", "sub-015", "sub-018", "sub-03")
+    assert set(development) == set(manifest["development"])
+    assert set(confirmatory) == set(manifest["confirmatory"])
+    assert len(development) == 4
+    assert len(confirmatory) == 8
+    assert set(development).isdisjoint(confirmatory)
+    assert set(development) | set(confirmatory) == {
+        canonical_participant_id(participant)
+        for participant in participant_ids
+    }
+    session_rows = [
+        ("sub-15", "ses-01"),
+        ("sub-15", "ses-02"),
+    ]
+    session_assignments = {
+        (
+            "development"
+            if canonical_participant_id(participant) in development
+            else "confirmatory"
+        )
+        for participant, _ in session_rows
+    }
+    assert len(session_assignments) == 1
+
+
+def test_confirmatory_lock_requires_committed_tagged_plan(tmp_path: Path) -> None:
+    """Confirmatory access needs a locked plan committed unchanged at its tag."""
+    repo = tmp_path / "repo"
+    docs = repo / "docs"
+    docs.mkdir(parents=True)
+    plan_path = docs / "analysis_plan_locked.md"
+    plan_path.write_text("**Status:** LOCKED\nFixed rules.\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="tag .* is missing"):
+        require_analysis_plan_lock(repo)
+
+    subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "add", "docs/analysis_plan_locked.md"],
+        check=True,
+    )
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--quiet",
+            "-m",
+            "lock test plan",
+        ],
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(repo), "tag", "analysis-plan-v1"],
+        check=True,
+    )
+
+    require_analysis_plan_lock(repo)
+    plan_path.write_text("**Status:** LOCKED\nChanged after tag.\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="differs from its tagged version"):
+        require_analysis_plan_lock(repo)
+
+
 def test_primary_loader_epochs_real_format_without_hardware(tmp_path: Path) -> None:
     """The public-dataset epoch loader returns aligned MNE epochs and labels."""
     sampling_rate = 128.0
@@ -279,6 +378,46 @@ def test_contiguous_splits_balance_unequal_input_classes_deterministically() -> 
         assert np.array_equal(test_a, test_b)
         assert len(set(np.unique(labels[train_a], return_counts=True)[1])) == 1
         assert len(set(np.unique(labels[test_a], return_counts=True)[1])) == 1
+
+
+def test_nested_contiguous_splits_keep_all_inner_data_inside_outer_training() -> None:
+    """Nested validation is contiguous, balanced, and isolated from outer tests."""
+    rng = np.random.default_rng(83)
+    labels = np.concatenate(
+        [
+            rng.permutation(np.repeat(["flower", "guitar", "penguin"], 10))
+            for _ in range(9)
+        ]
+    )
+    folds = nested_contiguous_splits(
+        labels,
+        outer_n_splits=3,
+        outer_min_test_per_class=5,
+        inner_n_splits=5,
+        inner_min_test_per_class=2,
+        gap_trials=5,
+        seed=31,
+    )
+
+    for outer_train, outer_test, inner_folds in folds:
+        assert len(inner_folds) >= 2
+        assert np.array_equal(outer_test, np.arange(outer_test.min(), outer_test.max() + 1))
+        outer_gap = np.arange(
+            max(0, outer_test.min() - 5),
+            min(labels.size, outer_test.max() + 6),
+        )
+        for inner_train, inner_test in inner_folds:
+            assert np.setdiff1d(inner_train, outer_train).size == 0
+            assert np.setdiff1d(inner_test, outer_train).size == 0
+            assert np.intersect1d(inner_train, outer_test).size == 0
+            assert np.intersect1d(inner_test, outer_test).size == 0
+            assert np.intersect1d(inner_train, outer_gap).size == 0
+            assert np.intersect1d(inner_test, outer_gap).size == 0
+            assert np.array_equal(inner_test, np.arange(inner_test.min(), inner_test.max() + 1))
+            train_counts = np.unique(labels[inner_train], return_counts=True)[1]
+            test_counts = np.unique(labels[inner_test], return_counts=True)[1]
+            assert len(set(train_counts.tolist())) == 1
+            assert len(set(test_counts.tolist())) == 1
 
 
 def test_group_permutation_test_returns_valid_probability() -> None:

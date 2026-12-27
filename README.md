@@ -108,9 +108,12 @@ The analysis uses all 150 trials for scoring. It remains limited to one
 participant/session and cannot isolate repeated pictures because the event
 labels lack unique picture IDs.
 
-The Stage 0 JSON audit also found that `participants.tsv` has 12 rows, while
-the dataset's own README says 13 participants and Wilson et al. report 12
-participants (15 sessions). The discrepancy is unresolved. Locally there are
+The Stage 0 JSON audit found that `participants.tsv` has 12 rows, while the
+dataset's own README says 13 participants. The OpenNeuro v1.0.1 file tree has
+12 participant folders and 15 event sessions, matching Wilson et al.'s
+12-participant, 15-session report; the dataset README appears stale. The
+remote inventory lists event and preprocessed FIF coverage by participant in
+[`docs/dataset_inventory.md`](./docs/dataset_inventory.md). Locally there are
 event files for two participant directories and three sessions, but the only
 preprocessed EEG derivative is sub-03/ses-03. All three locally present raw
 `.set` files lack their referenced `.fdt` companion. In all three local event
@@ -266,6 +269,10 @@ a classifier.
 | `configs/` | Default class/dataset settings and virtual channel profiles |
 | `tests/` | Unit tests, including synthetic fixtures that do not enter demo results |
 | `docs/requirements.md` | Requirements draft awaiting advisor review |
+| `docs/analysis_plan_locked.md` | Fixed development/confirmatory analysis protocol; approval is pending |
+| `docs/advisor_review.md` | Decisions requested from the advisor |
+| `docs/dataset_inventory.md` | Participant-count reconciliation and remote event/FIF coverage |
+| `configs/participant_split.json` | Fixed participant-level development/confirmatory assignment |
 | `CHANGELOG.md` | Work completed and known follow-up |
 
 ## What is implemented, and what is missing
@@ -281,6 +288,9 @@ a classifier.
   contiguous paired blocks and a gap.
 - A reproducible Stage 0 audit of event counts, timing, local files, the
   historical split, and its shuffled-label null.
+- A fixed, tagged plan for one time-domain perception positive-control round;
+  no confirmatory EEG has been downloaded or opened. The protocol is not
+  advisor-approved and no new time-domain results exist yet.
 - A figure and terminal JSON report that expose the prediction and evaluation
   results, including the near-chance category outcomes.
 - Basic dataset/event inspection, profile configuration/channel selection,
@@ -313,9 +323,15 @@ a classifier.
   representative stored image selected by predicted class.
 
 The project requirements are a draft, not an approved research protocol.
-Before making scientific or product claims, the advisor/research team still
-needs to agree on the task, participant/session split, sample size, and
-success criteria.
+The analysis plan is version-locked to protect the confirmatory set, but
+advisor approval is still pending. The next step is to review the requested
+protocol decisions in `docs/advisor_review.md`; then run the single fixed
+development perception round. Its gate is mean participant balanced
+accuracy above 1/3 with a one-sided group test at alpha 0.05. If that gate
+fails, report that category decoding was not achieved with this fixed
+data/pipeline and stop; do not add models, analyze new-feature imagination,
+or open confirmatory EEG. A passing development gate is required before any
+confirmatory data access.
 
 ## Limitations and responsible use
 

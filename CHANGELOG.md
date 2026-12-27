@@ -1,5 +1,40 @@
 # Changelog
 
+## 2026-12-27 - Participant split and locked perception-control protocol
+
+- Reconciled `participants.tsv` (12 IDs), the local README claim (13),
+  OpenNeuro v1.0.1 (12 participant folders, 15 event sessions and matching
+  preprocessed sessions), and Wilson et al. (12 participants, 15 sessions).
+  IDs `sub-10`-`sub-19` in `participants.tsv` map to `sub-010`-`sub-019` in
+  the BIDS file tree.
+- Reserved `sub-03` and `sub-015` for development because their results or
+  event tables were already inspected. With seed 42, added `sub-010` and
+  `sub-018` to development; the other eight participants are confirmatory.
+  Both sessions of `sub-015` remain in development.
+- Checked 144 GB free disk space. The complete remote raw-plus-preprocessed
+  snapshot is about 33.8 GB; development participant downloads will be done
+  one at a time. No confirmatory EEG has been downloaded or opened.
+- Locked one development-only perception method round: 1-30 Hz input as
+  available in the preprocessed derivative, 64 Hz samples, 0-0.8 s
+  stimulus-locked amplitudes, fixed sliding/cumulative windows, all versus
+  coordinate-defined posterior channels, logistic/shrinkage-LDA and
+  xDAWN/Riemannian classifiers, selected only by nested blocked CV.
+- The pass/fail gate is a one-sided development-participant test against
+  1/3 chance at alpha 0.05. If it fails, stop; do not add models or analyze
+  new-feature imagination results.
+- Added a tag/content guard and tests so confirmatory data access fails until
+  `analysis-plan-v1` contains the unchanged locked plan.
+- Updated `docs/requirements.md` model choices and listed those revisions
+  under its `Needs advisor review` section; the previous pilot's evaluation
+  rules remain unchanged.
+- Added a remote participant/event/FIF inventory and nested-fold construction
+  tests, including validation of the checked-in split manifest.
+
+### Needs advisor review
+
+- Approve the five-trial gap, participant reservation/split, one-sided group
+  test, and the minimum useful effect threshold (not yet specified).
+
 ## 2026-12-27 - Evaluation audit and pilot protocol
 
 - Added a reproducible Stage 0 JSON diagnostic for the legacy split, event

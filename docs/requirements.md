@@ -221,19 +221,28 @@ a single participant/session.
 
 ### Fixed model set
 
-Use the following model families; do not add models in response to observed
-test scores:
+For the stimulus-locked perception positive-control round, use only this
+predeclared model set; do not add models in response to observed test scores:
 
-1. Band power per channel + scaled logistic regression with strong
-   regularization.
-2. CSP + LDA.
-3. Riemannian tangent space + logistic regression.
-4. EEGNet only after models 1-3 work, using a fixed small configuration and
-   fixed epochs.
+1. Flattened, stimulus-locked time-domain amplitudes with fold-local scaling
+   and either regularized logistic regression or shrinkage LDA.
+2. xDAWN covariance features, Riemannian tangent-space mapping, and
+   regularized logistic regression.
+3. A small EEGNet is deferred; it is not part of this fixed round.
 
-Time-window and channel choices must be made by nested cross-validation
-inside training folds only. The current implemented baseline is model 1;
-models 2-4 have not been implemented/evaluated under this plan.
+The fixed candidate windows, model parameters, channel sets, and nested
+selection procedure are recorded in `docs/analysis_plan_locked.md`.
+All window, channel, model, and regularization choices are made using
+nested blocked cross-validation inside the development participants only.
+The existing band-power baseline remains a previous exploratory analysis and
+is not part of the perception positive-control decision.
+
+The positive control passes only if the development-participant mean
+perception balanced accuracy is above 1/3 by a one-sided one-sample test at
+alpha = 0.05. If it does not pass after this one fixed round, stop: report
+that category decoding was not demonstrated with this data/pipeline, list
+the checks performed, and do not proceed to new-feature imagination or
+confirmatory scoring.
 
 ## 11. Fixed evaluation rules (advisor review required)
 
@@ -313,3 +322,17 @@ these hypotheses.
   Self-Correlation Routing for EEG Decoding of Semantic Concepts of
   Imagination and Perception Tasks](https://doi.org/10.3390/s24185988),
   *Sensors*, 24(18), 5988.
+
+## 13. Needs advisor review
+
+- This revision replaces the earlier proposed band-power/CSP/EEGNet model
+  sequence for the first perception-control round with time-domain amplitudes,
+  shrinkage LDA/logistic regression, and xDAWN/Riemannian features. EEGNet is
+  explicitly deferred.
+- The proposed split keeps previously examined participants (`sub-03` and
+  `sub-015`) in development, then samples two more development participants
+  using seed 42. Confirmatory participants remain unopened until the plan is
+  committed and tagged.
+- Approve the five-trial outer/inner temporal gap, the one-sided group test,
+  the above-chance-only success criterion, and the participant reservation
+  rationale before confirmatory data are accessed.

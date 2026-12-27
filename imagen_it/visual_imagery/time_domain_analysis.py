@@ -26,7 +26,7 @@ from sklearn.metrics import accuracy_score, balanced_accuracy_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from .locking import require_analysis_plan_lock
+from .locking import ANALYSIS_PLAN_TAG, require_analysis_plan_lock
 from .participants import canonical_participant_id
 from .primary_dataset_demo import _parse_trial_name
 from .task_control import contiguous_pair_splits
@@ -1185,7 +1185,7 @@ def run_development_analysis(
     results_dir: Path | None = None,
     sanity_checks_reviewed_and_passed: bool = False,
 ) -> dict[str, object]:
-    """Run sanity checks first; require an explicit review before the H1 search."""
+    """Run the v2 sanity gate and require its pass before any H1 search."""
     repository_root = Path(repository_root).resolve()
     require_analysis_plan_lock(repository_root)
     participant_split_path = participant_split_path or (
@@ -1203,83 +1203,94 @@ def run_development_analysis(
         raise ValueError("Participant split overlaps")
     if any(canonical_participant_id(value) in confirmatory for value in development):
         raise ValueError("Development list contains a confirmatory participant")
-    expected_sessions = {
-        "sub-03": ("ses-03",),
-        "sub-08": ("ses-03",),
-        "sub-010": ("ses-01",),
-        "sub-011": ("ses-01",),
-        "sub-012": ("ses-01", "ses-02"),
-        "sub-013": ("ses-01",),
-        "sub-014": ("ses-01", "ses-02"),
-        "sub-015": ("ses-01", "ses-02"),
-        "sub-016": ("ses-01",),
-        "sub-017": ("ses-01",),
-        "sub-018": ("ses-01",),
-        "sub-019": ("ses-01",),
-    }
     seed = int(split["seed"])
-    caches: dict[str, list[SessionCache]] = {}
-    canonical_channels: tuple[str, ...] | None = None
-    for participant in development:
-        if participant not in expected_sessions:
-            raise ValueError(f"Unexpected development participant ID: {participant}")
-        caches[participant] = []
-        for session in expected_sessions[participant]:
-            cache = _prepare_session(
-                Path(dataset_root),
-                Path(cache_dir),
-                participant,
-                session,
-                canonical_channels,
-            )
-            if canonical_channels is None:
-                canonical_channels = cache.channel_names
-            caches[participant].append(cache)
+    from .development_diagnostics import run_development_diagnostics
 
-    sanity_checks_by_session: dict[tuple[str, str], dict[str, object]] = {}
-    sanity_participants: list[dict[str, object]] = []
-    for participant in development:
-        session_checks = []
-        for cache in caches[participant]:
-            checks = {
-                "baseline_category_check": _baseline_category_check(cache, seed),
-                "baseline_vs_stimulus_check": _baseline_vs_stimulus_check(
-                    cache, seed
-                ),
-            }
-            sanity_checks_by_session[(participant, cache.session)] = checks
-            session_checks.append(
-                {
-                    "session": cache.session,
-                    **checks,
-                }
-            )
-        sanity_participants.append(
-            {"participant": participant, "sessions": session_checks}
+    diagnostics = run_development_diagnostics(
+        repository_root,
+        dataset_root=Path(dataset_root),
+        cache_dir=Path(cache_dir),
+        seed=seed,
+    )
+    if diagnostics["plan_tag"] != ANALYSIS_PLAN_TAG:
+        raise RuntimeError("Development diagnostics did not use the locked v2 plan")
+    if diagnostics["v2_sanity_gate"]["plan_tag"] != ANALYSIS_PLAN_TAG:
+        raise RuntimeError("Development sanity gate did not use the locked v2 plan")
+    diagnostic_participants = {
+        str(session["participant"]) for session in diagnostics["sessions"].values()
+    }
+    if diagnostic_participants != set(development):
+        raise ValueError(
+            "Participant split does not match the fixed v2 development cohort"
         )
+    v2_sanity_gate = diagnostics["v2_sanity_gate"]
 
     results_dir = Path(results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
     sanity_report = {
-        "analysis": "development-only perception sanity preflight",
+        "analysis": "development-only v2 perception sanity preflight",
         "dataset": "OpenNeuro ds004306",
         "dataset_version": "1.0.1",
-        "plan_tag": "analysis-plan-v1",
+        "plan_tag": ANALYSIS_PLAN_TAG,
         "development_participants": list(development),
         "confirmatory_data_accessed": False,
         "synthetic_data_used": False,
         "h1_search_run": False,
-        "sanity_checks_reviewed_and_passed": sanity_checks_reviewed_and_passed,
-        "participants": sanity_participants,
+        "sanity_checks_reviewed_and_passed": bool(
+            sanity_checks_reviewed_and_passed and v2_sanity_gate["passed"]
+        ),
+        "v2_sanity_gate": v2_sanity_gate,
     }
     (results_dir / "development_sanity_checks.json").write_text(
         json.dumps(sanity_report, indent=2), encoding="utf-8"
     )
     if not sanity_checks_reviewed_and_passed:
         return sanity_report
+    if not v2_sanity_gate["passed"]:
+        raise RuntimeError(
+            "H1/H2 remain blocked because the locked v2 development sanity gate failed: "
+            + ", ".join(v2_sanity_gate["group"]["failed_checks"])
+        )
+
+    eligible_session_keys = {
+        (str(session["participant"]), str(session["session"]))
+        for session in v2_sanity_gate["sessions"]
+        if session["eligible_for_h1_h2"]
+    }
+    sanity_checks_by_session: dict[tuple[str, str], dict[str, object]] = {}
+    for key, session_report in diagnostics["sessions"].items():
+        participant, session = key.split("/", 1)
+        if (participant, session) not in eligible_session_keys:
+            continue
+        scores = session_report["scores"]
+        baseline_check = dict(scores["controls"]["baseline_eeg_3class"])
+        baseline_check.pop("null_scores", None)
+        sanity_checks_by_session[(participant, session)] = {
+            "baseline_category_check": baseline_check,
+            "baseline_vs_stimulus_check": scores["baseline_vs_stimulus"],
+        }
+
+    caches: dict[str, list[SessionCache]] = {}
+    canonical_channels: tuple[str, ...] | None = None
+    for session_key in diagnostics["fixed_development_sessions"]:
+        participant_id, session_id = session_key.split("/", 1)
+        if (participant_id, session_id) not in eligible_session_keys:
+            continue
+        cache = _prepare_session(
+            Path(dataset_root),
+            Path(cache_dir),
+            participant_id,
+            session_id,
+            canonical_channels,
+        )
+        if canonical_channels is None:
+            canonical_channels = cache.channel_names
+        caches.setdefault(participant_id, []).append(cache)
 
     participant_reports: list[dict[str, object]] = []
     for participant in development:
+        if participant not in caches:
+            continue
         session_reports = [
             _evaluate_session(
                 cache,
@@ -1339,13 +1350,13 @@ def run_development_analysis(
         "analysis": "locked development-only stimulus-locked time-domain perception",
         "dataset": "OpenNeuro ds004306",
         "dataset_version": "1.0.1",
-        "plan_tag": "analysis-plan-v1",
+        "plan_tag": ANALYSIS_PLAN_TAG,
         "development_participants": list(development),
         "confirmatory_data_accessed": False,
         "synthetic_data_used": False,
         "h1_search_run": True,
         "sanity_checks_reviewed_and_passed": True,
-        "sanity_checks": sanity_participants,
+        "v2_sanity_gate": v2_sanity_gate,
         "participants": participant_reports,
         "group_inference": group,
     }
@@ -1363,17 +1374,17 @@ def run_development_analysis(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run sanity preflight and print it; require explicit review before H1."""
+    """Run the v2 sanity gate; H1 requires a passing gate and explicit review."""
     parser = argparse.ArgumentParser(
-        description="Run development sanity checks; H1 requires an explicit review flag."
+        description="Run v2 development sanity checks; H1 requires a passing gate."
     )
     parser.add_argument("--repository-root", type=Path, default=Path.cwd())
     parser.add_argument(
         "--sanity-checks-reviewed-and-passed",
         action="store_true",
         help=(
-            "Run H1 only after reviewing the saved sanity checks and concluding "
-            "that both pass the locked plan."
+            "Run H1 only after the v2 group gate passes and the saved checks have "
+            "been reviewed; this cannot override a failed gate."
         ),
     )
     args = parser.parse_args(argv)
@@ -1382,7 +1393,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         sanity_checks_reviewed_and_passed=args.sanity_checks_reviewed_and_passed,
     )
     print(json.dumps(report, indent=2))
-    return 0
+    return 0 if report["v2_sanity_gate"]["passed"] else 1
 
 
 if __name__ == "__main__":

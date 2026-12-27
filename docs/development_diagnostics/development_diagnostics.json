@@ -1,6 +1,7 @@
 {
   "analysis": "development-only diagnostic controls; no H1/H2",
   "dataset": "OpenNeuro ds004306 v1.0.1",
+  "plan_tag": "analysis-plan-v2",
   "seed": 42,
   "chance_level": 0.3333333333333333,
   "folds": "up to five class-balanced contiguous time blocks",
@@ -18321,6 +18322,263 @@
         0.3560846560846561
       ]
     }
+  },
+  "v2_sanity_gate": {
+    "plan_tag": "analysis-plan-v2",
+    "sessions": [
+      {
+        "participant": "sub-03",
+        "session": "ses-03",
+        "checks": {
+          "baseline_vs_stimulus": {
+            "observed": 0.7666666666666666,
+            "minimum": 0.85,
+            "passed": false
+          },
+          "baseline_category": {
+            "observed": 0.4027777777777778,
+            "null_interval": [
+              0.27120370370370367,
+              0.39444444444444443
+            ],
+            "passed": false
+          },
+          "linear_trial_order_only": {
+            "observed": 0.29999999999999993,
+            "null_interval": [
+              0.3083333333333333,
+              0.3666666666666666
+            ],
+            "passed": false
+          },
+          "sequence_order_and_previous_class": {
+            "observed": 0.25,
+            "null_interval": [
+              0.2776851851851852,
+              0.3806481481481481
+            ],
+            "passed": false
+          }
+        },
+        "eligible_for_h1_h2": false,
+        "failed_checks": [
+          "baseline_vs_stimulus",
+          "baseline_category",
+          "linear_trial_order_only",
+          "sequence_order_and_previous_class"
+        ]
+      },
+      {
+        "participant": "sub-010",
+        "session": "ses-01",
+        "checks": {
+          "baseline_vs_stimulus": {
+            "observed": 0.8033333333333333,
+            "minimum": 0.85,
+            "passed": false
+          },
+          "baseline_category": {
+            "observed": 0.3841269841269841,
+            "null_interval": [
+              0.2571428571428571,
+              0.4111111111111111
+            ],
+            "passed": true
+          },
+          "linear_trial_order_only": {
+            "observed": 0.3777777777777777,
+            "null_interval": [
+              0.29999999999999993,
+              0.3666666666666666
+            ],
+            "passed": false
+          },
+          "sequence_order_and_previous_class": {
+            "observed": 0.37619047619047613,
+            "null_interval": [
+              0.27126984126984127,
+              0.39539682539682536
+            ],
+            "passed": true
+          }
+        },
+        "eligible_for_h1_h2": false,
+        "failed_checks": [
+          "baseline_vs_stimulus",
+          "linear_trial_order_only"
+        ]
+      },
+      {
+        "participant": "sub-015",
+        "session": "ses-01",
+        "checks": {
+          "baseline_vs_stimulus": {
+            "observed": 0.94004329004329,
+            "minimum": 0.85,
+            "passed": true
+          },
+          "baseline_category": {
+            "observed": 0.40873015873015867,
+            "null_interval": [
+              0.2418650793650793,
+              0.43452380952380953
+            ],
+            "passed": true
+          },
+          "linear_trial_order_only": {
+            "observed": 0.375,
+            "null_interval": [
+              0.2902777777777778,
+              0.38888888888888884
+            ],
+            "passed": true
+          },
+          "sequence_order_and_previous_class": {
+            "observed": 0.2738095238095238,
+            "null_interval": [
+              0.2708333333333333,
+              0.4049603174603174
+            ],
+            "passed": true
+          }
+        },
+        "eligible_for_h1_h2": true,
+        "failed_checks": []
+      },
+      {
+        "participant": "sub-015",
+        "session": "ses-02",
+        "checks": {
+          "baseline_vs_stimulus": {
+            "observed": 0.8466666666666667,
+            "minimum": 0.85,
+            "passed": false
+          },
+          "baseline_category": {
+            "observed": 0.2687830687830688,
+            "null_interval": [
+              0.2565925925925926,
+              0.41208465608465616
+            ],
+            "passed": true
+          },
+          "linear_trial_order_only": {
+            "observed": 0.3333333333333333,
+            "null_interval": [
+              0.3037037037037037,
+              0.3555555555555555
+            ],
+            "passed": true
+          },
+          "sequence_order_and_previous_class": {
+            "observed": 0.3087830687830687,
+            "null_interval": [
+              0.28653968253968254,
+              0.3815238095238095
+            ],
+            "passed": true
+          }
+        },
+        "eligible_for_h1_h2": false,
+        "failed_checks": [
+          "baseline_vs_stimulus"
+        ]
+      },
+      {
+        "participant": "sub-018",
+        "session": "ses-01",
+        "checks": {
+          "baseline_vs_stimulus": {
+            "observed": 0.55,
+            "minimum": 0.85,
+            "passed": false
+          },
+          "baseline_category": {
+            "observed": 0.41111111111111115,
+            "null_interval": [
+              0.25619047619047625,
+              0.42571428571428566
+            ],
+            "passed": true
+          },
+          "linear_trial_order_only": {
+            "observed": 0.31746031746031744,
+            "null_interval": [
+              0.28571428571428564,
+              0.38095238095238093
+            ],
+            "passed": true
+          },
+          "sequence_order_and_previous_class": {
+            "observed": 0.3126984126984127,
+            "null_interval": [
+              0.25396825396825395,
+              0.4192063492063492
+            ],
+            "passed": true
+          }
+        },
+        "eligible_for_h1_h2": false,
+        "failed_checks": [
+          "baseline_vs_stimulus"
+        ]
+      }
+    ],
+    "group": {
+      "checks": {
+        "baseline_vs_stimulus": {
+          "observed": 0.7533387445887445,
+          "minimum": 0.85,
+          "participant_means": {
+            "sub-010": 0.8033333333333333,
+            "sub-015": 0.8933549783549783,
+            "sub-018": 0.55,
+            "sub-03": 0.7666666666666666
+          },
+          "passed": false
+        },
+        "baseline_category": {
+          "observed": 0.3841931216931217,
+          "null_interval": [
+            0.2985003306878307,
+            0.37107903439153433
+          ],
+          "passed": false
+        },
+        "linear_trial_order_only": {
+          "observed": 0.33735119047619044,
+          "null_interval": [
+            0.31363095238095234,
+            0.3529679232804232
+          ],
+          "passed": true
+        },
+        "sequence_order_and_previous_class": {
+          "observed": 0.30754629629629626,
+          "null_interval": [
+            0.2991015211640211,
+            0.36210350529100527
+          ],
+          "passed": true
+        },
+        "eligible_development_participants": {
+          "observed": 1,
+          "minimum": 3,
+          "cohort_size": 4,
+          "eligible_participants": [
+            "sub-015"
+          ],
+          "passed": false
+        }
+      },
+      "passed": false,
+      "failed_checks": [
+        "baseline_vs_stimulus",
+        "baseline_category",
+        "eligible_development_participants"
+      ]
+    },
+    "passed": false
   },
   "timeline_csv": "C:\\Users\\hz\\Documents\\GitHub\\Imagine_it\\imagine_it\\docs\\development_diagnostics\\perception_trial_timeline.csv",
   "source_references": [

@@ -14,10 +14,11 @@ import pytest
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import balanced_accuracy_score
 
-from imagen_it.visual_imagery import time_domain_analysis
+from imagen_it.visual_imagery import development_diagnostics, time_domain_analysis
 from imagen_it.visual_imagery.adapters import MockAcquisition
 from imagen_it.visual_imagery.devices import load_profiles, select_profile_channels
 from imagen_it.visual_imagery.development_diagnostics import (
+    evaluate_v2_sanity_gate,
     _inferred_task_duration,
     _parse_annotated_task,
     _read_event_table,
@@ -296,14 +297,14 @@ def test_confirmatory_lock_requires_committed_tagged_plan(tmp_path: Path) -> Non
     repo = tmp_path / "repo"
     docs = repo / "docs"
     docs.mkdir(parents=True)
-    plan_path = docs / "analysis_plan_locked.md"
+    plan_path = docs / "analysis_plan_locked_v2.md"
     plan_path.write_text("**Status:** LOCKED\nFixed rules.\n", encoding="utf-8")
     with pytest.raises(RuntimeError, match="tag .* is missing"):
         require_analysis_plan_lock(repo)
 
     subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
     subprocess.run(
-        ["git", "-C", str(repo), "add", "docs/analysis_plan_locked.md"],
+        ["git", "-C", str(repo), "add", "docs/analysis_plan_locked_v2.md"],
         check=True,
     )
     subprocess.run(
@@ -323,7 +324,7 @@ def test_confirmatory_lock_requires_committed_tagged_plan(tmp_path: Path) -> Non
         check=True,
     )
     subprocess.run(
-        ["git", "-C", str(repo), "tag", "analysis-plan-v1"],
+        ["git", "-C", str(repo), "tag", "analysis-plan-v2"],
         check=True,
     )
 
@@ -638,48 +639,135 @@ def test_held_out_prediction_figure_is_saved(tmp_path: Path) -> None:
     assert output.stat().st_size > 0
 
 
-def test_time_domain_analysis_stops_after_sanity_preflight_by_default(
+def test_v2_sanity_gate_excludes_failed_sessions_and_requires_three_participants() -> None:
+    """The v2 gate applies inclusive null bounds and the three-of-four rule."""
+    sessions = {}
+    participant_binary_scores = [0.85, 0.85, 0.851, 0.849]
+    for index, binary_score in enumerate(participant_binary_scores):
+        participant = f"sub-{index + 1:02d}"
+        sessions[f"{participant}/ses-01"] = {
+            "participant": participant,
+            "session": "ses-01",
+            "scores": {
+                "baseline_vs_stimulus": {"balanced_accuracy": binary_score},
+                "controls": {
+                    "baseline_eeg_3class": {
+                        "balanced_accuracy": 0.30 if index == 0 else 0.35,
+                        "null_5th_percentile": 0.30,
+                        "null_95th_percentile": 0.40,
+                    },
+                    "linear_trial_order_only": {
+                        "balanced_accuracy": 0.40 if index == 1 else 0.35,
+                        "null_5th_percentile": 0.30,
+                        "null_95th_percentile": 0.40,
+                    },
+                    "sequence_order_and_previous_class": {
+                        "balanced_accuracy": 0.30 if index == 2 else 0.35,
+                        "null_5th_percentile": 0.30,
+                        "null_95th_percentile": 0.40,
+                    },
+                },
+            },
+        }
+    group_values = {
+        "baseline_eeg_3class": 0.30,
+        "linear_trial_order_only": 0.40,
+        "sequence_order_and_previous_class": 0.30,
+    }
+    group_controls = {
+        name: {
+            "mean_balanced_accuracy": group_values[name],
+            "group_null_5th_percentile": 0.30,
+            "group_null_95th_percentile": 0.40,
+        }
+        for name in (
+            "baseline_eeg_3class",
+            "linear_trial_order_only",
+            "sequence_order_and_previous_class",
+        )
+    }
+
+    gate = evaluate_v2_sanity_gate(sessions, group_controls)
+
+    assert gate["passed"] is True
+    assert gate["group"]["checks"]["baseline_vs_stimulus"]["observed"] == pytest.approx(
+        0.85
+    )
+    assert gate["group"]["checks"]["eligible_development_participants"]["observed"] == 3
+    assert gate["sessions"][-1]["eligible_for_h1_h2"] is False
+    assert gate["sessions"][-1]["failed_checks"] == ["baseline_vs_stimulus"]
+
+    sessions["sub-03/ses-01"]["scores"]["baseline_vs_stimulus"][
+        "balanced_accuracy"
+    ] = 0.849
+    failed_gate = evaluate_v2_sanity_gate(sessions, group_controls)
+    assert failed_gate["passed"] is False
+    assert "eligible_development_participants" in failed_gate["group"]["failed_checks"]
+
+
+def test_time_domain_analysis_stops_after_failed_v2_gate(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The H1 search cannot run until sanity checks are explicitly reviewed."""
+    """A failed locked v2 gate blocks H1 even with the review acknowledgment."""
     repository = tmp_path / "repo"
     repository.mkdir()
     split_path = tmp_path / "participant_split.json"
     split_path.write_text(
         json.dumps(
             {
-                "development": ["sub-03"],
+                "development": ["sub-03", "sub-010", "sub-015", "sub-018"],
                 "confirmatory": ["sub-08"],
                 "seed": 42,
             }
         ),
         encoding="utf-8",
     )
-    cache = type(
-        "CacheStub",
-        (),
-        {"participant": "sub-03", "session": "ses-03", "channel_names": ("O1",)},
-    )()
+    session_keys = (
+        "sub-03/ses-03",
+        "sub-010/ses-01",
+        "sub-015/ses-01",
+        "sub-015/ses-02",
+        "sub-018/ses-01",
+    )
+    diagnostic_sessions = {
+        key: {"participant": key.split("/", 1)[0], "session": key.split("/", 1)[1]}
+        for key in session_keys
+    }
+    failed_gate = {
+        "plan_tag": "analysis-plan-v2",
+        "sessions": [
+            {
+                "participant": key.split("/", 1)[0],
+                "session": key.split("/", 1)[1],
+                "eligible_for_h1_h2": key == "sub-015/ses-01",
+                "failed_checks": [] if key == "sub-015/ses-01" else ["check"],
+            }
+            for key in session_keys
+        ],
+        "group": {"passed": False, "failed_checks": ["baseline_category"]},
+        "passed": False,
+    }
 
     def allow_lock_check(_: Path) -> None:
         """Avoid requiring a temporary Git repository in this unit test."""
 
-    def prepare_cache(*args: object) -> object:
-        """Return one session cache without reading source EEG."""
-        return cache
+    def run_diagnostics(*args: object, **kwargs: object) -> dict[str, object]:
+        """Return a deterministic failed-gate diagnostic without loading EEG."""
+        return {
+            "plan_tag": "analysis-plan-v2",
+            "fixed_development_sessions": list(session_keys),
+            "sessions": diagnostic_sessions,
+            "v2_sanity_gate": failed_gate,
+        }
 
-    def report_baseline_category(*args: object) -> dict[str, float]:
-        """Provide a compact fake baseline-category diagnostic."""
-        return {"balanced_accuracy": 0.4}
-
-    def report_baseline_stimulus(*args: object) -> dict[str, float]:
-        """Provide a compact fake baseline-versus-stimulus diagnostic."""
-        return {"balanced_accuracy": 0.55}
+    def unexpected_cache_load(*args: object) -> object:
+        """Fail if a blocked H1 path attempts to prepare EEG caches."""
+        pytest.fail("H1 cache preparation ran after the v2 gate failed")
 
     def unexpected_h1_search(*args: object, **kwargs: object) -> None:
-        """Fail if the category search bypasses the preflight review."""
-        pytest.fail("H1 search ran before sanity review")
+        """Fail if the category search bypasses a failed v2 gate."""
+        pytest.fail("H1 search ran after the v2 gate failed")
 
     monkeypatch.setattr(
         time_domain_analysis,
@@ -687,19 +775,14 @@ def test_time_domain_analysis_stops_after_sanity_preflight_by_default(
         allow_lock_check,
     )
     monkeypatch.setattr(
+        development_diagnostics,
+        "run_development_diagnostics",
+        run_diagnostics,
+    )
+    monkeypatch.setattr(
         time_domain_analysis,
         "_prepare_session",
-        prepare_cache,
-    )
-    monkeypatch.setattr(
-        time_domain_analysis,
-        "_baseline_category_check",
-        report_baseline_category,
-    )
-    monkeypatch.setattr(
-        time_domain_analysis,
-        "_baseline_vs_stimulus_check",
-        report_baseline_stimulus,
+        unexpected_cache_load,
     )
     monkeypatch.setattr(
         time_domain_analysis,
@@ -717,6 +800,17 @@ def test_time_domain_analysis_stops_after_sanity_preflight_by_default(
 
     assert report["h1_search_run"] is False
     assert report["sanity_checks_reviewed_and_passed"] is False
+    assert report["plan_tag"] == "analysis-plan-v2"
+    assert report["v2_sanity_gate"]["passed"] is False
     assert report["confirmatory_data_accessed"] is False
     assert (tmp_path / "results" / "development_sanity_checks.json").is_file()
     assert not (tmp_path / "results" / "development_results.json").exists()
+    with pytest.raises(RuntimeError, match="v2 development sanity gate failed"):
+        time_domain_analysis.run_development_analysis(
+            repository,
+            participant_split_path=split_path,
+            dataset_root=tmp_path / "dataset",
+            cache_dir=tmp_path / "cache",
+            results_dir=tmp_path / "results",
+            sanity_checks_reviewed_and_passed=True,
+        )

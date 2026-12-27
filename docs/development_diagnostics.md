@@ -340,12 +340,13 @@ model family, candidate windows, and nested folds. Add a mandatory
 sequence-only control beside future category scores; do not use it to
 increase category accuracy.
 
-## Proposed v2 sanity gate
+## Locked v2 sanity gate and post-tag rerun
 
-These thresholds are set after inspecting only development data. This is
-acceptable for protecting still-unopened confirmatory participants, but
-development results and the chosen thresholds are no longer an unbiased
-estimate of performance; the confirmatory run is the unbiased test.
+The thresholds were selected using development-only results, then locked in
+[`analysis_plan_locked_v2.md`](./analysis_plan_locked_v2.md) and tagged as
+`analysis-plan-v2` before this rerun. Advisor approval is pending. Development
+results and the chosen thresholds are not an unbiased estimate of
+performance; confirmatory participants remain unopened.
 
 1. **Positive control (a):** baseline-versus-stimulus balanced accuracy
    must be at least 0.85 per session. This is an operational near-perfect
@@ -372,12 +373,17 @@ estimate of performance; the confirmatory run is the unbiased test.
    not tested, if fewer than six confirmatory participants remain after
    session exclusions.
 
-Under these proposed rules, only sub-015/ses-01 passes all session checks.
-The baseline-category group check fails, and only one of four development
-participants retains a session. Therefore the plan's H1 development gate
-must **not** run. The 0.85 threshold, group rules, session exclusion rule,
-and minimum participant counts are new decisions for the advisor to approve
-in [the v2 plan](./analysis-plan_locked_v2.md).
+The post-tag rerun reproduced the expected outcomes: only sub-015/ses-01
+passes all session checks; the participant-equal group binary mean is 0.753,
+below 0.85; the baseline-category group mean is 0.384, above its
+0.299-0.371 null interval; and only one of four development participants
+retains an eligible session. Both group sequence-only controls are within
+their null intervals. The overall v2 gate fails, so H1/H2 were not run.
+The exact results and failure reasons are stored in
+[`development_diagnostics/development_diagnostics.json`](./development_diagnostics/development_diagnostics.json)
+and the default runner's `results/time_domain/development_sanity_checks.json`.
+The runner exits nonzero on this statistical gate failure; its acknowledgment
+option cannot bypass the failed gate.
 
 ## Short summary for slides
 
@@ -389,8 +395,7 @@ in [the v2 plan](./analysis-plan_locked_v2.md).
   and blocked folds; add fixed sequence-only controls and objective,
   participant-level pre-H1 gates.
 - **Decision:** stop before H1/H2. One of four development participants
-  remains eligible under the proposed v2 checks; baseline group sanity also
-  fails.
+  remains eligible; the group binary and baseline-category gates fail.
 - **Advisor approval needed:** the 0.85 binary threshold, session exclusions,
   group-level pass criteria, three-development/six-confirmatory minimums,
   and mandatory sequence controls.

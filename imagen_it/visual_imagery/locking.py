@@ -5,8 +5,8 @@ import subprocess
 from pathlib import Path
 
 
-ANALYSIS_PLAN_TAG = "analysis-plan-v1"
-ANALYSIS_PLAN_RELATIVE_PATH = Path("docs/analysis_plan_locked.md")
+ANALYSIS_PLAN_TAG = "analysis-plan-v2"
+ANALYSIS_PLAN_RELATIVE_PATH = Path("docs/analysis_plan_locked_v2.md")
 
 
 def require_analysis_plan_lock(repository_root: Path) -> None:

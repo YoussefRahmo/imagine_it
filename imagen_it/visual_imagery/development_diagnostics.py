@@ -902,6 +902,132 @@ def _group_summaries(sessions: dict[str, dict[str, object]]) -> dict[str, object
     return controls
 
 
+def _null_interval_check(
+    observed: float,
+    lower: float,
+    upper: float,
+) -> dict[str, object]:
+    """Report whether an observed score falls inside an inclusive null interval."""
+    return {
+        "observed": observed,
+        "null_interval": [lower, upper],
+        "passed": lower <= observed <= upper,
+    }
+
+
+def evaluate_v2_sanity_gate(
+    sessions: dict[str, dict[str, object]],
+    group_controls: dict[str, object],
+) -> dict[str, object]:
+    """Evaluate the locked v2 session and participant-equal group sanity gates."""
+    if not sessions:
+        raise ValueError("At least one development session is required for the v2 gate")
+
+    session_results: list[dict[str, object]] = []
+    participant_binary_scores: dict[str, list[float]] = {}
+    eligible_participants: set[str] = set()
+    for report in sessions.values():
+        participant = str(report["participant"])
+        session = str(report["session"])
+        scores = report["scores"]
+        controls = scores["controls"]
+        binary_score = float(scores["baseline_vs_stimulus"]["balanced_accuracy"])
+        baseline = controls["baseline_eeg_3class"]
+        order = controls["linear_trial_order_only"]
+        combined = controls["sequence_order_and_previous_class"]
+        checks = {
+            "baseline_vs_stimulus": {
+                "observed": binary_score,
+                "minimum": 0.85,
+                "passed": binary_score >= 0.85,
+            },
+            "baseline_category": _null_interval_check(
+                float(baseline["balanced_accuracy"]),
+                float(baseline["null_5th_percentile"]),
+                float(baseline["null_95th_percentile"]),
+            ),
+            "linear_trial_order_only": _null_interval_check(
+                float(order["balanced_accuracy"]),
+                float(order["null_5th_percentile"]),
+                float(order["null_95th_percentile"]),
+            ),
+            "sequence_order_and_previous_class": _null_interval_check(
+                float(combined["balanced_accuracy"]),
+                float(combined["null_5th_percentile"]),
+                float(combined["null_95th_percentile"]),
+            ),
+        }
+        passed = all(bool(check["passed"]) for check in checks.values())
+        if passed:
+            eligible_participants.add(participant)
+        session_results.append(
+            {
+                "participant": participant,
+                "session": session,
+                "checks": checks,
+                "eligible_for_h1_h2": passed,
+                "failed_checks": [
+                    name for name, check in checks.items() if not check["passed"]
+                ],
+            }
+        )
+        participant_binary_scores.setdefault(participant, []).append(binary_score)
+
+    participant_names = sorted(participant_binary_scores)
+    participant_means = [
+        float(np.mean(participant_binary_scores[name])) for name in participant_names
+    ]
+    group_binary_mean = float(np.mean(participant_means))
+    baseline_group = group_controls["baseline_eeg_3class"]
+    order_group = group_controls["linear_trial_order_only"]
+    combined_group = group_controls["sequence_order_and_previous_class"]
+    group_checks = {
+        "baseline_vs_stimulus": {
+            "observed": group_binary_mean,
+            "minimum": 0.85,
+            "participant_means": dict(zip(participant_names, participant_means)),
+            "passed": group_binary_mean >= 0.85,
+        },
+        "baseline_category": _null_interval_check(
+            float(baseline_group["mean_balanced_accuracy"]),
+            float(baseline_group["group_null_5th_percentile"]),
+            float(baseline_group["group_null_95th_percentile"]),
+        ),
+        "linear_trial_order_only": _null_interval_check(
+            float(order_group["mean_balanced_accuracy"]),
+            float(order_group["group_null_5th_percentile"]),
+            float(order_group["group_null_95th_percentile"]),
+        ),
+        "sequence_order_and_previous_class": _null_interval_check(
+            float(combined_group["mean_balanced_accuracy"]),
+            float(combined_group["group_null_5th_percentile"]),
+            float(combined_group["group_null_95th_percentile"]),
+        ),
+        "eligible_development_participants": {
+            "observed": len(eligible_participants),
+            "minimum": 3,
+            "cohort_size": 4,
+            "eligible_participants": sorted(eligible_participants),
+            "passed": (
+                len(participant_names) == 4 and len(eligible_participants) >= 3
+            ),
+        },
+    }
+    failed_checks = [
+        name for name, check in group_checks.items() if not check["passed"]
+    ]
+    return {
+        "plan_tag": "analysis-plan-v2",
+        "sessions": session_results,
+        "group": {
+            "checks": group_checks,
+            "passed": not failed_checks,
+            "failed_checks": failed_checks,
+        },
+        "passed": not failed_checks,
+    }
+
+
 def run_development_diagnostics(
     repository_root: Path,
     *,
@@ -1018,9 +1144,11 @@ def run_development_diagnostics(
                 subset["previous_event_is_explicit_rest_marker"].sum()
             ),
         }
+    group_controls = _group_summaries(session_results)
     report: dict[str, object] = {
         "analysis": "development-only diagnostic controls; no H1/H2",
         "dataset": "OpenNeuro ds004306 v1.0.1",
+        "plan_tag": "analysis-plan-v2",
         "seed": seed,
         "chance_level": 1.0 / 3.0,
         "folds": "up to five class-balanced contiguous time blocks",
@@ -1036,7 +1164,8 @@ def run_development_diagnostics(
         ),
         "timeline": overlap_summary,
         "sessions": session_results,
-        "group_controls": _group_summaries(session_results),
+        "group_controls": group_controls,
+        "v2_sanity_gate": evaluate_v2_sanity_gate(session_results, group_controls),
         "timeline_csv": str(timeline_path),
         "source_references": [
             "https://doi.org/10.1038/s41597-023-02287-9",

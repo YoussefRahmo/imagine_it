@@ -129,47 +129,46 @@ synthetic analysis data are used. Each cached perception epoch contains
 124 EEG channels and 225 samples from -0.5 to 3.0 seconds at 64 Hz. The
 prespecified posterior selection contains 39 channels.
 
-Before category decoding, the locked plan requires pre-stimulus category
-decoding near chance and paired pre-stimulus-versus-stimulus discrimination
-to be near-perfect. The development checks currently report:
+The analysis plan is locked at `analysis-plan-v2`. Before H1/H2 category
+scoring, each session must pass the binary positive control (>=0.85), keep
+baseline category and both sequence-only scores inside their own 5th-95th
+permutation intervals, and contribute to a group gate requiring at least
+three of four development participants.
 
-| Participant/session | Baseline category balanced accuracy | Shuffled-label null mean | Baseline vs stimulus balanced accuracy |
-|---|---:|---:|---:|
-| sub-03/ses-03 | 0.403 | 0.332 | 0.767 |
-| sub-010/ses-01 | 0.384 | 0.336 | 0.803 |
-| sub-015/ses-01 | 0.409 | 0.330 | 0.940 |
-| sub-015/ses-02 | 0.269 | 0.337 | 0.847 |
-| sub-018/ses-01 | 0.411 | 0.336 | 0.550 |
+The post-tag rerun produced these session checks:
 
-The baseline-category result is not clean enough to pass the preflight:
-participant-equal mean balanced accuracy is 0.384 (chance 0.333; participant
-bootstrap 95% CI 0.355-0.407), above the 199-permutation group-null interval
-0.299-0.371 (p=0.015). The session-level baseline score is also above its own
-null in sub-03/ses-03. The paired baseline-versus-stimulus control ranges
-from 0.550 to 0.940; only sub-015/ses-01 is at least 0.85. The expanded
-diagnostics found no previous-task overlap with `[-0.5,0)`, but only about
-0.23 seconds of inferred quiet separates the previous task end from the
-baseline start in the tightest trials. A linear trial-order control exceeds
-its null in sub-010/ses-01 (0.378 vs a 95th-percentile null of 0.367).
+| Participant/session | Baseline BA [null 5th-95th] | Linear order BA [null 5th-95th] | Combined sequence BA [null 5th-95th] | Baseline vs stimulus BA | Eligible |
+|---|---:|---:|---:|---:|---|
+| sub-03/ses-03 | 0.403 [0.271-0.394] | 0.300 [0.308-0.367] | 0.250 [0.278-0.381] | 0.767 | No |
+| sub-010/ses-01 | 0.384 [0.257-0.411] | 0.378 [0.300-0.367] | 0.376 [0.271-0.395] | 0.803 | No |
+| sub-015/ses-01 | 0.409 [0.242-0.435] | 0.375 [0.290-0.389] | 0.274 [0.271-0.405] | 0.940 | Yes |
+| sub-015/ses-02 | 0.269 [0.257-0.412] | 0.333 [0.304-0.356] | 0.309 [0.287-0.382] | 0.847 | No |
+| sub-018/ses-01 | 0.411 [0.256-0.426] | 0.317 [0.286-0.381] | 0.313 [0.254-0.419] | 0.550 | No |
+
+Only sub-015/ses-01 passes every session check. The group binary-control
+mean is 0.753 (threshold 0.85); the baseline-category mean is 0.384, above
+its group null interval of 0.299-0.371. The two group sequence controls pass
+their null intervals, but only one of four participants has an eligible
+session. Therefore the overall v2 gate fails. The full rerun outputs,
+including exact fold scores and intervals, are in
+[`docs/development_diagnostics.md`](docs/development_diagnostics.md) and
+[`docs/development_diagnostics/development_diagnostics.json`](docs/development_diagnostics/development_diagnostics.json).
+
+The corrected all-modality timeline found no previous-task overlap with
+`[-0.5,0)`, although the tightest inferred quiet gap is about 0.23 seconds.
 Pooled posterior ERPs peak in the expected 80-250 ms interval in all five
 sessions. The weak sub-018 binary control is not explained by a detected
 flat/noisy channel or gross event shift; interpolation history is not
 available in the derivative metadata.
 
-The full sequence tests, all-modality timeline, ERP figures, per-session
-permutation intervals, and channel-quality checks are in
-[`docs/development_diagnostics.md`](docs/development_diagnostics.md).
 These findings leave the cause of pre-stimulus category predictability
-unresolved. **H1/H2 and confirmatory analyses remain stopped** pending the
-v2 sanity gate; do not use the manual H1 acknowledgment flag to bypass it.
-
-**The locked H1 category search has not been run.** No development group gate,
-time-resolved category result, imagination analysis, or confirmatory EEG
-analysis exists. The analysis command defaults to saving and reporting
-sanity checks only. The manual `--sanity-checks-reviewed-and-passed` flag
-must not be used to bypass the failed controls. The failed preflight is not
-evidence that category decoding is impossible; it means this fixed round
-cannot proceed responsibly until the v2 sanity gate passes.
+unresolved. **H1/H2 and confirmatory analyses remain stopped.** No category
+search, time-resolved category result, imagination analysis, or confirmatory
+EEG analysis was run. The default runner saves and prints the v2 checks,
+then returns a nonzero status when the gate fails. The optional
+`--sanity-checks-reviewed-and-passed` acknowledgment cannot override a failed
+gate. This is a stopped analysis round, not evidence that category decoding
+is impossible.
 
 ### How to read the figure
 

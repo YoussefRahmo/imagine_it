@@ -124,10 +124,10 @@ windows, nested folds, and confirmatory Holm procedure. It adds:
 
 The thresholds were selected after seeing development-only results.
 Development scores are therefore biased; confirmatory participants remain
-unopened and provide the unbiased test. The initial diagnostics imply only
-sub-015/ses-01 meets every session threshold, the baseline group check fails,
-and the binary group mean is 0.753. The plan requires a post-tag v2 sanity
-rerun; no H1/H2 search has been run.
+unopened and provide the unbiased test. The post-tag v2 sanity rerun has
+confirmed that only sub-015/ses-01 meets every session threshold, the
+baseline group check fails, and the binary group mean is 0.753. No H1/H2
+search has been run.
 
 ### New decisions requested from the advisor
 
@@ -143,6 +143,11 @@ rerun; no H1/H2 search has been run.
 5. Approve retaining the BIDS event marker and `[-0.5,0)` baseline without
    an onset correction or window tuning.
 
-The H1 search remains stopped until the locked v2 sanity checks pass. A
-failed check is a valid finding; it does not justify tuning a classifier or
-opening confirmatory data.
+The required post-tag v2 sanity rerun has completed on the five fixed
+development sessions. Only sub-015/ses-01 passed every session rule; the
+group binary-control mean was 0.753, the baseline-category mean was 0.384
+outside its 0.299-0.371 group null interval, and only one of four development
+participants retained an eligible session. The group sequence controls were
+inside their intervals. The overall v2 gate failed, so H1/H2 remain stopped;
+no category search or confirmatory EEG was run. A failed gate is a valid
+finding, not a reason to tune a classifier or open confirmatory data.

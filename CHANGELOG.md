@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-27 - Enforce and rerun v2 sanity gates
+
+- Updated the confirmatory-data guard to require the committed
+  `analysis-plan-v2` tag and `docs/analysis_plan_locked_v2.md`; v1 remains
+  unchanged.
+- Added explicit per-session and participant-equal group gate reporting to
+  the default development runner. A failed v2 group gate blocks H1/H2 even
+  when the optional review acknowledgment is supplied; the runner reports
+  the failure with a nonzero exit status.
+- Reran all five fixed development sessions after tagging v2. Only
+  sub-015/ses-01 passed every session rule; the group binary mean was 0.753,
+  the baseline-category mean was 0.384 outside its 0.299-0.371 null interval,
+  and only one of four participants remained eligible. Both group
+  sequence-only controls were inside their null intervals.
+- The v2 gate failed as specified. No H1/H2 category search or confirmatory
+  EEG was run. Updated the README and diagnostics report with the rerun.
+- Warning-strict pipeline tests: 24 passed; `git diff --check` passed.
+
 ## 2026-12-27 - Lock v2 sanity and exclusion gates
 
 - Added `docs/analysis_plan_locked_v2.md` without changing the v1 plan or tag.

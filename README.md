@@ -1,169 +1,191 @@
-# Visual Mental-Imagery EEG Project
+# Imagine_it: Device-Agnostic Visual-Imagery EEG Prototype
 
-## What this project is intended to do
+Imagine_it is a research software prototype for closed-set visual mental
+imagery. A participant imagines one known item, EEG is classified into a
+configured class, and the system selects a stored image for that class.
 
-The project is being refocused on **visual mental-imagery decoding** with a
-Muse 2 headset. A participant will be asked to imagine one item from a known
-set, such as a table, vase, or flower. The EEG will be recorded during that
-imagery period, and a model will eventually choose the matching item from a
-library of images to show on screen.
+This project is **not** image reconstruction or unrestricted thought reading.
+A result only means that the tested EEG patterns were associated with the
+prompted classes under the reported evaluation split.
 
-This is a **closed-set classification** goal: the model chooses among the
-classes and images supplied for the experiment. It is not currently a system
-that reconstructs an arbitrary, detailed image directly from a person's
-thoughts. Selecting a stored flower picture after predicting “flower” is a
-different and more bounded problem than generating a new flower image from
-EEG.
+## Current status
 
-## How to interpret the intended results
+The repository has begun a device-agnostic rewrite. The implemented foundation
+includes:
 
-Each class needs many labeled EEG trials, not one supposedly unique waveform.
-EEG is noisy and varies with the participant, session, attention, eye movement,
-imagery strategy, and headset placement. A trained model can only report
-whether its measured patterns distinguish the experiment's prompted classes
-under the tested conditions.
+- a common MNE `Raw`-style adapter interface;
+- a Muse 2 BrainFlow capture adapter;
+- a hardware-free mock acquisition adapter;
+- YAML device profiles for 4, 5, 8, 14, 19, 32, and 124-channel setups;
+- profile-driven resampling, filtering, notch filtering, and reference handling;
+- synthetic band-power feature extraction;
+- leave-one-group-out evaluation scaffolding;
+- closed-set predicted-class-to-stored-image lookup;
+- ds004306 event and subject verification tools.
 
-- **A prediction** is the model's best match among the classes it was trained
-  on. It is not proof that the model has read an unrestricted mental image.
-- **Accuracy** is meaningful only alongside the number of classes, trial
-  counts, chance level, and the evaluation split. For `k` balanced classes,
-  random guessing has expected accuracy `1/k`.
-- **Held-out sessions or participants** are needed to measure generalization.
-  Randomly splitting neighboring trials from one recording can make results
-  look better than performance on a later session or a new person.
-- **Low or inconsistent performance** is a valid research result. It may show
-  that the current task, signal quality, channel coverage, or imagery protocol
-  does not support reliable classification.
+The full EEG decoding experiment is not implemented yet. In particular,
+dataset epoch extraction, leakage-safe picture-level folds, model comparison,
+time-resolved analysis, and complete report generation remain future work.
 
-Muse 2 provides four EEG channels (TP9, AF7, AF8, TP10) at 256 Hz through
-BrainFlow. This is a small, mostly temporal/frontal montage rather than
-posterior visual-cortex coverage, so its suitability for this research question
-must be tested rather than assumed.
+The requirements draft is in
+[docs/requirements.md](docs/requirements.md). It is awaiting advisor review.
+All completed and known-incomplete changes are tracked in
+[CHANGELOG.md](CHANGELOG.md).
 
-## Current implementation status
+## Project goal
 
-The proposed software scope and acceptance criteria are tracked in
-[`docs/requirements.md`](docs/requirements.md). That document is a draft:
-research-protocol and performance decisions still require advisor/team review.
+The target pipeline will support classifiers across hardware by changing a
+device profile rather than the analysis code:
 
-The former SSVEP/EPOC benchmark and its generated reports have been removed
-from the active project. Its flicker/stimulation datasets were not labeled
-with imagined objects and could not serve as visual-imagery training data.
+1. connect or load EEG through an acquisition adapter;
+2. validate channels, units, sampling rate, and metadata;
+3. attach a montage and standardize to MNE `Raw`/`Epochs`;
+4. resample, filter, reference, and artifact-check the signal;
+5. train and evaluate channel-flexible or device-specific models;
+6. predict one of the configured closed-set classes;
+7. display one of that class's stored images.
 
-A first Muse 2 **raw signal-capture utility** is now available at
-[`imagen_it/visual_imagery/capture.py`](imagen_it/visual_imagery/capture.py).
-It checks the BrainFlow connection, reports the channels and sampling rate
-reported by the board, and saves an unlabeled continuous recording. This is a
-hardware/connectivity check, **not** the cued imagery experiment or training
-pipeline.
+## Primary research dataset
 
-### Step-by-step: test Muse 2 raw EEG capture
+The primary intended dataset is Wilson et al.'s
+**EEG-based BCI Dataset of Semantic Concepts for Imagination and Perception
+Tasks**, OpenNeuro `ds004306`.
 
-This checks whether the computer can connect to the headset and record a short
-raw EEG file. It does **not** test mental-imagery classification.
+- Dataset DOI: `10.18112/openneuro.ds004306.v1.0.1`
+- License recorded in the dataset: `CC0`
+- Classes: penguin, guitar, flower
+- Tasks: imagination and perception across pictorial, written, and auditory stimuli
+- Hardware: 124-channel ANT Neuro gel cap, 1024 Hz
+- Verified sub-03: 124 EEG channels and 1024 Hz
+- Real event names include `Perception_image_flower_c` and
+  `Imagination_image_flower_c`
 
-1. **Open PowerShell in the project directory:**
+Sub-03 event timing confirms pictorial perception is followed about 3.45 to
+3.50 seconds later by the matching imagination event in the sampled pairs.
+Repeated picture IDs and block/session structure make picture/group-aware
+cross-validation essential.
 
-   ```powershell
-   Set-Location 'C:\Users\hz\Documents\GitHub\Imagine_it\imagine_it'
-   ```
+### Dataset snapshot limitation
 
-2. **Install BrainFlow in the project's virtual environment** (skip this if
-   it is already installed):
+Only metadata and sub-03 event/channel files were downloaded during verification.
+The sub-03 `.set` references `sub3_sess3.fdt`, but that external binary was not
+available in the downloaded snapshot. The loader therefore reports a clear
+missing-data error instead of silently fabricating or altering the signal.
 
-   ```powershell
-   .\.venv\Scripts\python.exe -m pip install brainflow
-   ```
+Keep downloaded data under `data/`. The repository ignores `data/`, and raw
+participant data must not be committed.
 
-3. **Prepare the headset.** Charge and turn on the Muse 2, enable Bluetooth
-   on the computer, fit the headset according to its instructions, and close
-   any other app currently connected to it. Keep the headset still during this
-   short test. If the connection needs a specific Bluetooth address, have it
-   ready for step 5.
+## Virtual device profiles
 
-4. **Check the command is available:**
+The YAML profiles are in
+[configs/device_profiles.yaml](configs/device_profiles.yaml). They define
+simulated subsets for:
 
-   ```powershell
-   .\.venv\Scripts\python.exe -m imagen_it.visual_imagery.capture --help
-   ```
+| Profile | Channels |
+|---|---:|
+| Muse 4 | 4 |
+| Five-channel subset | 5 |
+| Occipital 8 | 8 |
+| 14-channel Emotiv-style subset | 14 |
+| 19-channel 10-20 cap | 19 |
+| 32-channel cap | 32 |
+| Full ds004306 montage | 124 |
 
-5. **Record ten seconds of raw signal:**
+These are simulated subsets of the gel-based research dataset. They do not
+model real dry-electrode noise, amplifier differences, or placement variation,
+so their performance is an optimistic upper-bound experiment, not evidence
+that a consumer headset will perform similarly.
 
-   ```powershell
-   .\.venv\Scripts\python.exe -m imagen_it.visual_imagery.capture --output data\muse2_check.npz --seconds 10
-   ```
+Profile settings are loaded through
+[imagen_it/visual_imagery/devices.py](imagen_it/visual_imagery/devices.py).
+Nearest montage substitutions are reported rather than silently hidden.
 
-   If you need to specify a Bluetooth address, add
-   `--mac-address YOUR_DEVICE_ADDRESS`. The command does not overwrite an
-   existing output file; use a new filename for another capture, or add
-   `--overwrite` only when you intentionally want to replace the previous
-   file.
+## Acquisition
 
-6. **Check the result.** A successful run should print a connection message
-   with the channels and sampling rate, followed by a saved-sample count. For
-   this BrainFlow configuration, the expected channel names are TP9, AF7,
-   AF8, and TP10, and the expected sampling rate is 256 Hz. Ten seconds should
-   produce about 2,560 samples per channel; the exact count can vary slightly.
-   The file should be at `data\muse2_check.npz`.
+The Muse 2 adapter at
+[imagen_it/visual_imagery/muse2.py](imagen_it/visual_imagery/muse2.py) remains
+available for short raw-signal tests. It is only one adapter and does not
+represent the core analysis pipeline.
 
-7. **Inspect the saved file** (optional):
+The project also provides interfaces for:
 
-   ```powershell
-   .\.venv\Scripts\python.exe -c "import numpy as np; d=np.load(r'data\muse2_check.npz', allow_pickle=False); x=d['eeg_raw']; t=d['timestamps']; print('EEG shape (channels, samples):', x.shape); print('Channels:', d['channel_names'].tolist()); print('Rate:', int(d['sampling_rate']), 'Hz'); print('All EEG values finite:', bool(np.isfinite(x).all())); print('Timestamp span:', float(t[-1]-t[0]), 'seconds'); d.close()"
-   ```
+- public-dataset file loaders;
+- BrainFlow boards;
+- LSL streams;
+- hardware-free mock acquisition.
 
-   Confirm the shape begins with four channels, the channel names and rate
-   match the connection message, values are finite, and the timestamp span is
-   close to ten seconds. Keep this recording private; EEG data can be
-   sensitive.
+No hardware is required for unit tests.
 
-#### If the connection or capture fails
+## Setup
 
-- **`No module named brainflow`:** repeat step 2 using the project's `.venv`
-  Python executable.
-- **Connection/prepare-session error:** confirm the headset is on and nearby,
-  Bluetooth is enabled, and no other app is using the headset. If automatic
-  discovery does not find it, retry with its Bluetooth address in step 5.
-- **Output file already exists:** choose a new output filename, or use
-  `--overwrite` only if you intend to replace the old capture.
-- **Incomplete or non-finite recording:** retry with the headset still and
-  nearby. Keep the failed file for troubleshooting rather than treating it as
-  a successful capture.
+Use the existing Windows virtual environment:
 
-If you encounter an error, keep the full PowerShell error output. A successful
-raw capture only proves that a stream was received; it does not establish
-electrode quality, label any imagined category, or demonstrate that imagery
+```powershell
+Set-Location 'C:\Users\hz\Documents\GitHub\Imagine_it\imagine_it'
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Run the test suite:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Run the Stage-0 ds004306 subject summary:
+
+```powershell
+.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.verify_ds004306
+```
+
+Run the Muse 2 raw capture utility:
+
+```powershell
+.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.capture --help
+.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.capture --output data\muse2_check.npz --seconds 10
+```
+
+The Muse 2 utility records unlabeled data. It cannot train or validate an
+imagery classifier.
+
+## Evaluation rules
+
+Every future accuracy report must include:
+
+- chance level;
+- trial counts per class;
+- exact participant/session/block/picture split;
+- whether the label is perception or imagination;
+- per-participant spread;
+- per-class results;
+- per-complexity results;
+- a confidence interval or uncertainty estimate;
+- a chance-level permutation or binomial comparison.
+
+Use group-wise cross-validation. Never randomly split trials that belong to
+the same block or session, and keep repeated versions of a picture in one
+fold. Fit scaling, feature selection, CSP, and interpolation only within each
+training fold.
+
+Seen-image datasets such as THINGS-EEG2 or EEG-ImageNet may support channel-
+count experiments, but must not be presented as evidence that visual imagery
 can be decoded.
 
-The saved file contains raw EEG, timestamps, channel names, sampling rate, and
-capture time; it has no imagery labels and cannot train a classifier.
+## Known limitations
 
-The cued imagery collection, dataset management, training, evaluation, and
-live prediction workflow are **not implemented yet**. There is no Muse 2
-imagery dataset in this repository, no validated imagery model, and no
-evidence yet that the proposed classes can be decoded from this headset. The
-automated Muse 2 tests use a mock BrainFlow board; physical connection and
-signal quality still need to be tested with the actual headset. The previous
-benchmark tests cover only the preserved SSVEP code.
+- The primary dataset has only a small number of trials per class and session.
+- Participants may differ substantially in imagery ability.
+- Engagement during imagination cannot be verified.
+- Pictorial imagination follows perception of the same picture, creating a
+  possible leftover-perception signal.
+- The dataset uses a 124-channel five-percent montage and a gel cap.
+- Frontal and temporal consumer channels may miss posterior visual-cortex
+  activity.
+- The public dataset license and snapshots must be checked before redistribution.
+- No public dataset in this repository demonstrates Muse 2 imagery decoding.
 
-## What a valid first experiment needs
+## Privacy and research use
 
-1. Define a manageable set of imagined classes and provide one or more output
-   images for each class.
-2. Use a consistent cue and trial protocol. Keep the visual cue out of the
-   imagery interval (for example, have an experimenter give an auditory cue,
-   then record a fixed imagery window while the participant fixates).
-3. Record repeated, labeled trials, with timestamps, participant/session IDs,
-   channel names, sampling rate, and the task timing. Include rest or control
-   trials if the study design calls for them, but rest is not an image class.
-4. Check signal quality and account for artifacts before training.
-5. Evaluate with entire sessions held out; later, test on people not used for
-   training. Report per-class results and uncertainty, not only one accuracy
-   number.
-6. Only after the dataset and evaluation are sound, connect predicted classes
-   to the supplied image library for display.
-
-No public dataset previously used by this project supplies Muse 2 EEG labeled
-with the participant's imagined object. Consequently, the intended training
-data will need to be collected for this task or located through separate
-research. Existing SSVEP datasets cannot fill this gap.
+EEG can be personally sensitive. Store participant data locally, use
+participant codes, and obtain applicable consent and ethics approval before
+collecting or analyzing research-participant data. The software does not
+provide ethics approval or scientific evidence that a proposed protocol works.

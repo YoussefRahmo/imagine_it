@@ -16,3 +16,4 @@
 ### Needs advisor review
 
 - `docs/requirements.md` has not yet been comprehensively rewritten for the new dataset and device-agnostic scope.
+- The README now describes the implemented device-agnostic foundation and remaining work; advisor review is still needed for protocol and feasibility claims.

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import subprocess
+from types import SimpleNamespace
 
 import mne
 import matplotlib.pyplot as plt
@@ -16,6 +17,12 @@ from sklearn.metrics import balanced_accuracy_score
 from imagen_it.visual_imagery import time_domain_analysis
 from imagen_it.visual_imagery.adapters import MockAcquisition
 from imagen_it.visual_imagery.devices import load_profiles, select_profile_channels
+from imagen_it.visual_imagery.development_diagnostics import (
+    _inferred_task_duration,
+    _parse_annotated_task,
+    _read_event_table,
+    _timeline_rows,
+)
 from imagen_it.visual_imagery.evaluation import (
     _time_block_splits,
     balanced_contiguous_splits,
@@ -151,6 +158,65 @@ def test_pictorial_event_parser_keeps_imagination_task_separate() -> None:
         "s",
     )
     assert _parse_trial_name("Imagination_a_guitar_high_5") is None
+
+
+def test_diagnostic_event_parser_infers_all_modality_durations() -> None:
+    """Timeline diagnostics recognize image, orthographic, and auditory event durations."""
+    pictorial = _parse_annotated_task("0, Imagination_image_flower_c###stream")
+    orthographic = _parse_annotated_task("0, Perception_t_guitar_4###stream")
+    auditory = _parse_annotated_task("0, Perception_a_penguin_high_2###stream")
+    auditory_without_separator = _parse_annotated_task(
+        "0, Perceptiona_flower_normal_10###stream"
+    )
+
+    assert pictorial == {
+        "task": "imagination",
+        "modality": "image",
+        "label": "flower",
+    }
+    assert _inferred_task_duration(pictorial) == 4.0
+    assert _inferred_task_duration(orthographic) == 3.0
+    assert _inferred_task_duration(auditory) == 2.0
+    assert auditory_without_separator == {
+        "task": "perception",
+        "modality": "audio",
+        "label": "flower",
+    }
+    assert _inferred_task_duration(None) is None
+
+
+def test_timeline_skips_rest_marker_to_find_last_task_end(tmp_path: Path) -> None:
+    """A rest marker does not hide the previous task interval from timeline checks."""
+    event_path = tmp_path / "events.tsv"
+    pd.DataFrame(
+        {
+            "onset": [0.0, 3.0, 7.1, 8.0],
+            "duration": [0.0, 0.0, 0.0, 0.0],
+            "trial_type": [
+                "0, Perception_image_flower_c###stream",
+                "0, Imagination_image_guitar_c###stream",
+                "0, end_baseline###stream",
+                "0, Perception_image_penguin_s###stream",
+            ],
+        }
+    ).to_csv(event_path, sep="\t", index=False)
+    cache = SimpleNamespace(
+        participant="sub-01",
+        session="ses-01",
+        perception_onsets=np.asarray([0.0, 8.0]),
+        perception_labels=np.asarray(["flower", "penguin"]),
+        perception_complexity=np.asarray(["c", "s"]),
+    )
+
+    timeline = _timeline_rows(_read_event_table(event_path), cache)
+
+    assert timeline[1]["immediate_previous_event"] == "end_baseline"
+    assert timeline[1]["previous_task_event"] == "Imagination_image_guitar_c"
+    assert timeline[1]["previous_task_class"] == "guitar"
+    assert timeline[1]["gap_from_previous_task_end_seconds"] == 1.0
+    assert timeline[1]["immediate_previous_task_end_gap_seconds"] is None
+    assert timeline[1]["baseline_overlaps_previous_task"] is False
+    assert len(json.loads(timeline[1]["preceding_annotated_events_within_6s"])) == 2
 
 
 def test_stage0_checks_event_sample_onset_alignment(tmp_path: Path) -> None:

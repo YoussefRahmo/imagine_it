@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-27 - Development-only leakage and timing diagnostics
+
+- Parsed every preceding event modality (pictorial, orthographic, auditory)
+  using paper-reported task durations; the BIDS `duration` values are all
+  zero. No inferred previous-task interval overlaps the `[-0.5, 0)` baseline,
+  although the shortest inferred quiet gap before baseline is about 0.23 s.
+- Added a reproducible development-only diagnostics runner, full
+  perception-trial timeline CSV, five pooled posterior ERP plots, sequence
+  and carry-over controls, fixed-fold permutation intervals, group
+  participant-bootstrap summaries, and a sub-018 channel-quality audit.
+- Found baseline-category balanced accuracy above the group permutation
+  interval (mean 0.384; group null 0.334, 5th-95th 0.299-0.371; p=0.015).
+  Trial order alone exceeds its session null in sub-010/ses-01. Baseline-
+  versus-stimulus control passes 0.85 in only sub-015/ses-01. These failures
+  keep H1/H2 stopped; no category search or confirmatory analysis was run.
+- ERP peaks in the 80-250 ms interval and the sub-018 metadata review found
+  no evidence for a gross event shift, flat/noisy channels, or recorded bad
+  channels. The derivative does not preserve interpolation provenance, and
+  no screen-latency calibration was found in the authors' paper/code.
+- Kept the v1 baseline window, event-marker onset, models, and nested-fold
+  design unchanged because the timeline showed no overlap and no evidence
+  supported an onset correction. The next locked plan will add explicit
+  numeric baseline/sequence gates and mandatory sequence-only controls.
+- Updated the README and added `docs/development_diagnostics.md` with plain-
+  language interpretation, exact per-session results, figures, and slide
+  summary. No confirmatory EEG or synthetic analysis data were accessed.
+
 ## 2026-12-27 - Development preflight and H1 safety gate
 
 - Cached complete real-data perception and imagination epochs for the five

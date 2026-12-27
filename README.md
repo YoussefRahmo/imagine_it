@@ -141,28 +141,35 @@ to be near-perfect. The development checks currently report:
 | sub-015/ses-02 | 0.269 | 0.337 | 0.847 |
 | sub-018/ses-01 | 0.411 | 0.336 | 0.550 |
 
-Baseline-category scores are generally near the three-class chance level of
-0.333, though sub-015/ses-02 is lower (0.269); shuffled-label null means are
-0.330-0.337. However, the baseline-versus-stimulus control is inconsistent
-and substantially below the plan's qualitative near-perfect expectation in
-four sessions. Audits found finite cached EEG,
-124 unique channels with consistent channel order, 39 posterior channels,
-exact BIDS event sample/onset alignment, and matching pictorial labels and
-onsets in the BIDS event tables and FIF annotations (maximum difference
-0.0000005 seconds). The FIF annotations contain no BAD/EDGE markers. The
-source headers report 1024 Hz, 1 Hz high-pass, and 512 Hz low-pass; the
-analysis applies a 30 Hz low-pass and resamples to 64 Hz. These checks did not
-identify a timing, epoch-length, channel-order, or annotation mismatch, so
-the cause of the weak control remains unresolved.
+The baseline-category result is not clean enough to pass the preflight:
+participant-equal mean balanced accuracy is 0.384 (chance 0.333; participant
+bootstrap 95% CI 0.355-0.407), above the 199-permutation group-null interval
+0.299-0.371 (p=0.015). The session-level baseline score is also above its own
+null in sub-03/ses-03. The paired baseline-versus-stimulus control ranges
+from 0.550 to 0.940; only sub-015/ses-01 is at least 0.85. The expanded
+diagnostics found no previous-task overlap with `[-0.5,0)`, but only about
+0.23 seconds of inferred quiet separates the previous task end from the
+baseline start in the tightest trials. A linear trial-order control exceeds
+its null in sub-010/ses-01 (0.378 vs a 95th-percentile null of 0.367).
+Pooled posterior ERPs peak in the expected 80-250 ms interval in all five
+sessions. The weak sub-018 binary control is not explained by a detected
+flat/noisy channel or gross event shift; interpolation history is not
+available in the derivative metadata.
+
+The full sequence tests, all-modality timeline, ERP figures, per-session
+permutation intervals, and channel-quality checks are in
+[`docs/development_diagnostics.md`](docs/development_diagnostics.md).
+These findings leave the cause of pre-stimulus category predictability
+unresolved. **H1/H2 and confirmatory analyses remain stopped** pending the
+v2 sanity gate; do not use the manual H1 acknowledgment flag to bypass it.
 
 **The locked H1 category search has not been run.** No development group gate,
 time-resolved category result, imagination analysis, or confirmatory EEG
-analysis exists. The analysis command now defaults to saving and reporting
-sanity checks only. Do not pass
-`--sanity-checks-reviewed-and-passed` unless the controls have been diagnosed
-and judged acceptable under the locked plan. The failed preflight is not
+analysis exists. The analysis command defaults to saving and reporting
+sanity checks only. The manual `--sanity-checks-reviewed-and-passed` flag
+must not be used to bypass the failed controls. The failed preflight is not
 evidence that category decoding is impossible; it means this fixed round
-cannot proceed responsibly until the control issue is resolved.
+cannot proceed responsibly until the v2 sanity gate passes.
 
 ### How to read the figure
 

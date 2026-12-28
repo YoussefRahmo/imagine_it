@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-28 - Add development-only time-resolved analysis
+
+- Added a v2-guarded analysis module for label-free ERP/GFP response timing,
+  low-dimensional paired baseline-versus-stimulus time courses, and
+  time-resolved perception-category decoding with fixed blocked folds.
+- Added posterior-primary and all-channel-secondary evaluation using only
+  shrinkage LDA and logistic regression, with fold-local scaling, a
+  five-trial gap, conditional 199-permutation label bands, group bootstrap
+  intervals, and participant-level cluster permutation tests.
+- Added leave-one-participant-out window derivation and synthetic-array tests.
+  The full development analysis is running; no response-window result or
+  category claim is asserted in this entry. No confirmatory data were opened.
+
 ## 2026-12-27 - Enforce and rerun v2 sanity gates
 
 - Updated the confirmatory-data guard to require the committed

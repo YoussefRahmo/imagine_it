@@ -15,6 +15,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import balanced_accuracy_score
 
 from imagen_it.visual_imagery import development_diagnostics, time_domain_analysis
+from imagen_it.visual_imagery import response_window_analysis
 from imagen_it.visual_imagery.adapters import MockAcquisition
 from imagen_it.visual_imagery.devices import load_profiles, select_profile_channels
 from imagen_it.visual_imagery.development_diagnostics import (
@@ -23,6 +24,12 @@ from imagen_it.visual_imagery.development_diagnostics import (
     _parse_annotated_task,
     _read_event_table,
     _timeline_rows,
+)
+from imagen_it.visual_imagery.response_window_analysis import (
+    _group_cluster_test,
+    _mean_response,
+    time_resolved_binary_control,
+    time_resolved_category_curve,
 )
 from imagen_it.visual_imagery.evaluation import (
     _time_block_splits,
@@ -703,6 +710,48 @@ def test_v2_sanity_gate_excludes_failed_sessions_and_requires_three_participants
     failed_gate = evaluate_v2_sanity_gate(sessions, group_controls)
     assert failed_gate["passed"] is False
     assert "eligible_development_participants" in failed_gate["group"]["failed_checks"]
+
+
+def test_time_resolved_analysis_helpers_use_aligned_synthetic_epochs() -> None:
+    """Time-resolved response and classification helpers accept compact synthetic arrays."""
+    rng = np.random.default_rng(42)
+    times = np.arange(-0.5, 1.0 + 1e-9, 1.0 / 64.0)
+    epochs = rng.normal(0.0, 1e-6, size=(30, 4, times.size))
+    epochs[:, :, times >= 0.1] += 0.4e-6
+    labels = np.tile(np.asarray(["flower", "guitar", "penguin"]), 10)
+
+    response = _mean_response(epochs[:20], times, permutations=5)
+    binary = time_resolved_binary_control(epochs[:20], times)
+    category = time_resolved_category_curve(
+        epochs,
+        labels,
+        times,
+        model_name="shrinkage_lda",
+        permutations=5,
+    )
+    cluster_base = np.asarray([0.3, 0.3, 0.34, 0.5, 0.6, 0.55, 0.34, 0.3])
+    cluster_noise = np.asarray(
+        [
+            [-0.01, 0.0, -0.02, -0.01, 0.01, 0.0, -0.01, 0.0],
+            [0.01, -0.01, 0.01, 0.0, -0.01, 0.01, 0.0, -0.01],
+            [0.0, 0.01, -0.01, 0.01, 0.0, -0.01, 0.01, 0.0],
+            [-0.01, -0.01, 0.0, -0.01, 0.01, 0.0, -0.01, 0.01],
+        ]
+    )
+    cluster = _group_cluster_test(
+        cluster_base + cluster_noise,
+        np.arange(8, dtype=float) / 64.0,
+    )
+
+    assert response["trial_count"] == 20
+    assert len(response["evoked_microvolts"]) == times.size
+    assert binary["chance_level"] == 0.5
+    assert len(binary["balanced_accuracy"]) == len(binary["window_starts_seconds"])
+    assert category["fold_count"] >= 2
+    assert len(category["balanced_accuracy"]) == len(category["window_starts_seconds"])
+    assert len(category["permutation_null_scores"]) == 5
+    assert cluster["participant_count"] == 4
+    assert all(0.0 <= row["p_value"] <= 1.0 for row in cluster["clusters"])
 
 
 def test_time_domain_analysis_stops_after_failed_v2_gate(

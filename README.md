@@ -301,6 +301,40 @@ gap. It writes a JSON report:
 .\.venv\Scripts\python.exe -m imagen_it.visual_imagery.task_control --permutations 199
 ```
 
+### Run the latest development-only results and view them
+
+The v6 analysis answers two focused questions using the five fixed
+development sessions only:
+
+1. **When does EEG show a response after a seen picture?**
+2. **Can these EEG signals reliably distinguish penguin, guitar, and flower?**
+
+To reproduce the analysis from the repository folder, where `requirements.txt`
+is located:
+
+```powershell
+Set-Location 'C:\Users\hz\Documents\GitHub\Imagine_it\imagine_it'
+.\.venv\Scripts\python.exe -m imagen_it.visual_imagery.response_window_analysis --repository-root .
+```
+
+This uses local cached development epochs and preprocessed development EEG.
+It regenerates figures and `response_window_results.json` in
+`docs\response_window_figures\`, and prints a short JSON summary in the
+terminal. It does not use a headset or access confirmatory participants.
+If it reports a missing development file/cache, stop and check the dataset
+setup; do not use an override or download confirmatory participants.
+
+For the instructor-facing explanation, open
+`docs\EEG_Instructor_Results_v6.pptx`. For the complete results, figures,
+methods, and limitations, open `docs\response_window_report.md`. The most
+useful individual visuals are `response_group_posterior.png` (response
+timing) and `categories_posterior_shrinkage_lda.png` (category decoding).
+
+**Main result in one sentence:** the EEG shows a group response peaking near
+328 ms, but this analysis did not find a reliable category-decoding window.
+The results are exploratory development findings, not proof that decoding is
+impossible and not an approved confirmatory test.
+
 Reproduce the Stage 0 event audit and legacy-split shuffled-label diagnostic:
 
 ```powershell

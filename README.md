@@ -162,13 +162,41 @@ flat/noisy channel or gross event shift; interpolation history is not
 available in the derivative metadata.
 
 These findings leave the cause of pre-stimulus category predictability
-unresolved. **H1/H2 and confirmatory analyses remain stopped.** No category
-search, time-resolved category result, imagination analysis, or confirmatory
-EEG analysis was run. The default runner saves and prints the v2 checks,
-then returns a nonzero status when the gate fails. The optional
+unresolved. **The locked v2 H1/H2 searches and confirmatory analyses remain
+stopped.** A separate v6 development-only time-resolved diagnostic was run
+later; it is exploratory and does not override the failed v2 gate. No
+imagination analysis or confirmatory EEG analysis was run. The default
+runner saves and prints the v2 checks, then returns a nonzero status when the
+gate fails. The optional
 `--sanity-checks-reviewed-and-passed` acknowledgment cannot override a failed
 gate. This is a stopped analysis round, not evidence that category decoding
 is impossible.
+
+## Development-only time-resolved follow-up (v6)
+
+A separate exploratory analysis used only the same five fixed development
+sessions. It measured label-free posterior ERP/GFP response timing and
+time-resolved category decoding with five-sample (78 ms) windows. Four of
+five sessions had a significant label-free posterior response cluster; the
+participant-equal posterior ERP peaked at 328 ms, with a broad half-peak
+range of 281-406 ms. The participant-bootstrap 95% interval for peak
+latency was wide (109-563 ms).
+
+No participant-level category cluster was significant for posterior or
+all-channel data with either shrinkage LDA or logistic regression. The
+category LOPO procedure selected no window. The label-free posterior LOPO
+response-window overlap was 281-391 ms; it is a candidate response interval,
+not evidence of an optimal category window. The posterior shrinkage-LDA
+LOPO post-minus-pre difference was 0.025 (participant-bootstrap 95% CI
+[-0.028, 0.085]), which includes zero.
+
+The full findings, figures, caveats, and slide summary are in
+[`docs/response_window_report.md`](docs/response_window_report.md). A
+proposed v3 protocol is available in
+[`docs/analysis_plan_draft_v3.md`](docs/analysis_plan_draft_v3.md), and the
+advisor decision record is in [`docs/advisor_review.md`](docs/advisor_review.md).
+The v3 document is a draft only: `analysis-plan-v2` remains the active guard,
+confirmatory participants remain unopened, and no v3 tag has been created.
 
 ### How to read the figure
 

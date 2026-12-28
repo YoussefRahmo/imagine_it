@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-28 - Report time-resolved development results and draft v3
+
+- Completed the warning-strict v2-guarded analysis using only the five
+  fixed development sessions; strict result checks confirm that no
+  confirmatory data were accessed and no locked H1/H2 search was run.
+- Found a 328 ms group posterior ERP peak and significant label-free
+  response clusters in four of five sessions. No participant-level category
+  cluster was significant, and category LOPO selected no window.
+- Reported the label-free LOPO response-window intersection (281-391 ms)
+  separately from category-window selection. Posterior shrinkage-LDA
+  post-minus-pre was 0.025 (bootstrap 95% CI [-0.028, 0.085]).
+- Added the detailed report and figures, updated README and advisor review,
+  and drafted (but did not lock or tag) analysis plan v3. Confirmatory
+  participants remain unopened and the v2 access guard remains active.
+- Validation: 27 warning-strict tests passed; the development analysis
+  completed with warnings treated as errors; strict JSON safeguard checks
+  passed.
+
 ## 2026-12-28 - Add development-only time-resolved analysis
 
 - Added a v2-guarded analysis module for label-free ERP/GFP response timing,
@@ -10,8 +28,8 @@
   five-trial gap, conditional 199-permutation label bands, group bootstrap
   intervals, and participant-level cluster permutation tests.
 - Added leave-one-participant-out window derivation and synthetic-array tests.
-  The full development analysis is running; no response-window result or
-  category claim is asserted in this entry. No confirmatory data were opened.
+  Final results are summarized in the later 2026-12-28 entry above. No
+  confirmatory data were opened.
 
 ## 2026-12-27 - Enforce and rerun v2 sanity gates
 

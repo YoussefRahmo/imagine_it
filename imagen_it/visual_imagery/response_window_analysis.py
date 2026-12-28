@@ -112,15 +112,20 @@ def _permutation_band(
     if permutations < 1:
         raise ValueError("At least one permutation is required")
     rng = np.random.default_rng(seed)
-    null_scores = np.empty(permutations, dtype=float)
-    for permutation_index in range(permutations):
-        fold_scores = []
-        for indices in test_indices:
-            shuffled = rng.permutation(labels[indices])
-            fold_scores.append(
-                float(balanced_accuracy_score(shuffled, predictions[indices]))
-            )
-        null_scores[permutation_index] = float(np.mean(fold_scores))
+    null_scores = np.zeros(permutations, dtype=float)
+    for indices in test_indices:
+        shuffled_labels = np.stack(
+            [rng.permutation(labels[indices]) for _ in range(permutations)]
+        )
+        fold_scores = np.zeros(permutations, dtype=float)
+        classes = np.unique(labels[indices])
+        predicted = predictions[indices]
+        for class_name in classes:
+            class_rows = shuffled_labels == class_name
+            class_counts = class_rows.sum(axis=1)
+            correct = class_rows & (predicted[None, :] == class_name)
+            fold_scores += correct.sum(axis=1) / class_counts / classes.size
+        null_scores += fold_scores / len(test_indices)
     return null_scores
 
 
@@ -391,6 +396,46 @@ def _mean_response(
         null_peak[permutation_index] = float(
             np.max(np.abs(null_evoked[post_indices]))
         )
+    cluster_threshold = float(t.ppf(0.975, data.shape[0] - 1))
+    if np.any(np.abs(t_values[post_indices]) > cluster_threshold):
+        cluster_statistic, response_clusters, cluster_p_values, _ = (
+            mne.stats.permutation_cluster_1samp_test(
+                trial_global_amplitude[:, post_indices],
+                threshold=cluster_threshold,
+                n_permutations=permutations,
+                tail=0,
+                out_type="mask",
+                rng=np.random.default_rng(seed + 500),
+                n_jobs=1,
+                verbose=False,
+            )
+        )
+    else:
+        cluster_statistic = t_values[post_indices]
+        response_clusters = []
+        cluster_p_values = []
+    cluster_rows = []
+    for cluster, p_value in zip(response_clusters, cluster_p_values):
+        if isinstance(cluster, tuple):
+            cluster_mask = np.zeros(post_indices.size, dtype=bool)
+            cluster_mask[cluster] = True
+        else:
+            cluster_mask = np.asarray(cluster, dtype=bool).reshape(-1)
+        local_indices = np.flatnonzero(cluster_mask)
+        if not local_indices.size:
+            continue
+        absolute_indices = post_indices[local_indices]
+        cluster_rows.append(
+            {
+                "start_seconds": float(time_values[absolute_indices[0]]),
+                "end_seconds": float(time_values[absolute_indices[-1]] + 1.0 / 64.0),
+                "p_value": float(p_value),
+                "maximum_absolute_t": float(
+                    np.max(np.abs(cluster_statistic[cluster_mask]))
+                ),
+                "significant": bool(p_value < 0.05),
+            }
+        )
     return {
         "trial_count": int(data.shape[0]),
         "channel_count": int(data.shape[1]),
@@ -399,6 +444,12 @@ def _mean_response(
         "gfp_microvolts": (gfp * 1e6).astype(float).tolist(),
         "per_timepoint_t": t_values.astype(float).tolist(),
         "per_timepoint_p_uncorrected": p_values.astype(float).tolist(),
+        "cluster_permutation_test": {
+            "test": "two-sided one-sample cluster sign-flip permutation test",
+            "permutation_count": permutations,
+            "cluster_forming_alpha": 0.05,
+            "clusters": cluster_rows,
+        },
         "onset_latency_seconds": onset,
         "onset_criterion": (
             "First of at least three consecutive post-onset samples with "
@@ -463,16 +514,28 @@ def _group_cluster_test(
         raise ValueError("Cluster test needs at least three participant time curves")
     threshold = float(t.ppf(0.95, values.shape[0] - 1))
     observed = values - CHANCE_LEVEL
-    statistic, clusters, p_values, _ = mne.stats.permutation_cluster_1samp_test(
-        observed,
-        threshold=threshold,
-        n_permutations=PERMUTATION_COUNT,
-        tail=1,
-        out_type="mask",
-        rng=np.random.default_rng(seed),
-        n_jobs=1,
-        verbose=False,
+    standard_error = values.std(axis=0, ddof=1) / np.sqrt(values.shape[0])
+    point_statistics = np.divide(
+        values.mean(axis=0) - CHANCE_LEVEL,
+        standard_error,
+        out=np.zeros(time_values.size, dtype=float),
+        where=standard_error > 0.0,
     )
+    if np.any(point_statistics > threshold):
+        statistic, clusters, p_values, _ = mne.stats.permutation_cluster_1samp_test(
+            observed,
+            threshold=threshold,
+            n_permutations=PERMUTATION_COUNT,
+            tail=1,
+            out_type="mask",
+            rng=np.random.default_rng(seed),
+            n_jobs=1,
+            verbose=False,
+        )
+    else:
+        statistic = point_statistics
+        clusters = []
+        p_values = []
     cluster_rows = []
     for cluster, p_value in zip(clusters, p_values):
         if isinstance(cluster, tuple):
@@ -788,13 +851,15 @@ def _plot_curves(
 def _plot_binary_curves(
     session_results: dict[str, dict[str, object]],
     output_path: Path,
+    *,
+    channel_set: str,
 ) -> None:
     """Save session-level time-resolved paired baseline/stimulus controls."""
     figure, axis = plt.subplots(figsize=(11, 6), constrained_layout=True)
     participant_curves: dict[str, list[np.ndarray]] = {}
     curve_times = None
     for key, report in sorted(session_results.items()):
-        curve = report["binary"]["posterior"]
+        curve = report["binary"][channel_set]
         curve_times = np.asarray(curve["window_starts_seconds"], dtype=float)
         participant_curves.setdefault(str(report["participant"]), []).append(
             np.asarray(curve["balanced_accuracy"], dtype=float)
@@ -847,7 +912,8 @@ def _plot_binary_curves(
     axis.set_ylabel("Balanced accuracy")
     axis.set_title(
         f"Perception: time-resolved baseline vs picture control "
-        f"({WINDOW_SAMPLES} samples, {WINDOW_SECONDS * 1000:.0f} ms)"
+        f"({channel_set}; {WINDOW_SAMPLES} samples, "
+        f"{WINDOW_SECONDS * 1000:.0f} ms)"
     )
     axis.grid(alpha=0.2)
     axis.legend(fontsize=8, ncol=2)
@@ -898,6 +964,48 @@ def _response_group_summary(
         result = ttest_1samp(curves[:, index], popmean=0.0)
         p_values[index] = float(result.pvalue)
     runs = _contiguous_true_runs((p_values < 0.05) & significant, minimum_length=3)
+    bootstrap_peak_times = []
+    bootstrap_window_starts = []
+    bootstrap_window_ends = []
+    for bootstrap_curve in evoked_bootstrap:
+        bootstrap_peak = int(
+            positive[np.argmax(np.abs(bootstrap_curve[positive]))]
+        )
+        bootstrap_peak_times.append(float(times[bootstrap_peak]))
+        bootstrap_mask = (
+            np.abs(bootstrap_curve) >= 0.5 * abs(bootstrap_curve[bootstrap_peak])
+        )
+        bootstrap_run = next(
+            (
+                run
+                for run in _contiguous_true_runs(bootstrap_mask, minimum_length=1)
+                if run[0] <= bootstrap_peak < run[1]
+            ),
+            (bootstrap_peak, bootstrap_peak + 1),
+        )
+        bootstrap_window_starts.append(float(times[bootstrap_run[0]]))
+        bootstrap_window_ends.append(
+            float(times[min(bootstrap_run[1] - 1, times.size - 1)])
+        )
+    onset_by_participant: dict[str, list[float]] = {}
+    for report in sessions.values():
+        participant = str(report["participant"])
+        onset = report["response"]["posterior"]["onset_latency_seconds"]
+        if onset is not None:
+            onset_by_participant.setdefault(participant, []).append(float(onset))
+    onset_values = np.asarray(
+        [
+            np.mean(onset_by_participant[name])
+            for name in sorted(onset_by_participant)
+        ],
+        dtype=float,
+    )
+    onset_indices = rng.integers(
+        0,
+        onset_values.size,
+        size=(BOOTSTRAP_COUNT, onset_values.size),
+    )
+    onset_bootstrap = onset_values[onset_indices].mean(axis=1)
     return {
         "participants": names,
         "participant_count": len(names),
@@ -913,11 +1021,24 @@ def _response_group_summary(
             float(times[runs[0][0]]) if runs else None
         ),
         "peak_latency_seconds": float(times[peak_index]),
+        "peak_latency_bootstrap_95_ci_seconds": np.percentile(
+            bootstrap_peak_times, [2.5, 97.5]
+        ).astype(float).tolist(),
         "peak_amplitude_microvolts": float(group_evoked[peak_index]),
         "main_half_peak_window_seconds": [
             float(times[peak_run[0]]),
             float(times[min(peak_run[1] - 1, times.size - 1)]),
         ],
+        "main_half_peak_window_start_bootstrap_95_ci_seconds": np.percentile(
+            bootstrap_window_starts, [2.5, 97.5]
+        ).astype(float).tolist(),
+        "main_half_peak_window_end_bootstrap_95_ci_seconds": np.percentile(
+            bootstrap_window_ends, [2.5, 97.5]
+        ).astype(float).tolist(),
+        "mean_participant_onset_latency_seconds": float(onset_values.mean()),
+        "mean_participant_onset_bootstrap_95_ci_seconds": np.percentile(
+            onset_bootstrap, [2.5, 97.5]
+        ).astype(float).tolist(),
         "participant_onset_latencies_seconds": {
             str(report["participant"]) + "/" + str(report["session"]): report[
                 "response"
@@ -1202,6 +1323,8 @@ def _bootstrap_lopo_differences(
 def _plot_lopo_windows(
     result: dict[str, object],
     output_path: Path,
+    *,
+    title: str = "Leave-one-participant-out category window",
 ) -> None:
     """Plot leave-one-participant-out selected windows and held-out accuracies."""
     rows = result["heldout_results"]
@@ -1216,10 +1339,19 @@ def _plot_lopo_windows(
         axes[0].set_yticks(positions, names)
         axes[0].set_ylabel("Held-out participant")
         axes[0].set_xlabel("Window derived from other participants (s)")
-        axes[0].set_title("Leave-one-participant-out category window")
+        axes[0].set_title(title)
         accuracies = [float(row["heldout_accuracy"]) for row in valid]
         axes[1].bar(names, accuracies, color="tab:blue", alpha=0.8)
         axes[1].axhline(CHANCE_LEVEL, color="tab:red", linestyle="--")
+        comparator = result.get("all_data_selected_window_comparator")
+        if comparator is not None:
+            axes[1].axhline(
+                float(comparator["participant_mean"]),
+                color="black",
+                linestyle=":",
+                label="All-data selected window mean",
+            )
+            axes[1].legend(fontsize=8)
         axes[1].set_ylabel("Held-out balanced accuracy")
         axes[1].set_ylim(0.0, 1.0)
         axes[1].set_title("Fixed-window held-out perception results")
@@ -1237,6 +1369,206 @@ def _plot_lopo_windows(
             axis.set_axis_off()
     figure.savefig(output_path, dpi=160)
     plt.close(figure)
+
+
+def _derive_response_window(
+    response_curves: np.ndarray,
+    times: np.ndarray,
+) -> tuple[float, float]:
+    """Derive a half-peak response range from a label-free group mean."""
+    curves = np.asarray(response_curves, dtype=float)
+    if curves.ndim != 2 or curves.shape[1] != len(times):
+        raise ValueError("Response curves must be participants x aligned time")
+    group_curve = curves.mean(axis=0)
+    post_indices = np.flatnonzero((times >= 0.0) & (times <= 1.0))
+    peak_index = int(post_indices[np.argmax(np.abs(group_curve[post_indices]))])
+    peak_amplitude = abs(float(group_curve[peak_index]))
+    if peak_amplitude == 0.0:
+        raise ValueError("Label-free response has no non-zero post-onset peak")
+    response_mask = np.abs(group_curve) >= 0.5 * peak_amplitude
+    response_run = next(
+        (
+            run
+            for run in _contiguous_true_runs(response_mask, minimum_length=1)
+            if run[0] <= peak_index < run[1]
+        ),
+        (peak_index, peak_index + 1),
+    )
+    window_start = max(0.0, float(times[response_run[0]]))
+    window_end = float(times[min(response_run[1] - 1, len(times) - 1)] + 1.0 / 64.0)
+    if window_end - window_start < 3.0 / 64.0:
+        window_end = window_start + 3.0 / 64.0
+    if window_end > 1.0:
+        window_end = 1.0
+    return window_start, window_end
+
+
+def _lopo_response_window_validation(
+    caches: dict[str, list[SessionCache]],
+    session_results: dict[str, dict[str, object]],
+    participant_names: Sequence[str],
+    times: np.ndarray,
+    *,
+    channel_set: str,
+    model_name: str,
+    seed: int,
+) -> dict[str, object]:
+    """Derive a label-free response range from other participants and evaluate the held-out person."""
+    results = []
+    for heldout in participant_names:
+        training_names = [
+            participant for participant in participant_names if participant != heldout
+        ]
+        response_key = "gfp_microvolts" if channel_set == "all" else "evoked_microvolts"
+        training_curves = []
+        for participant in training_names:
+            session_curves = [
+                np.asarray(report["response"][channel_set][response_key], dtype=float)
+                for report in session_results.values()
+                if report["participant"] == participant
+            ]
+            training_curves.append(np.mean(session_curves, axis=0))
+        window_start, window_end = _derive_response_window(
+            np.stack(training_curves),
+            times,
+        )
+        post = [
+            _evaluate_fixed_window(
+                cache,
+                channel_set,
+                model_name,
+                window_start,
+                window_end,
+                seed=seed,
+            )
+            for cache in caches[heldout]
+        ]
+        duration = window_end - window_start
+        pre = [
+            _evaluate_fixed_window(
+                cache,
+                channel_set,
+                model_name,
+                -duration,
+                0.0,
+                seed=seed,
+            )
+            for cache in caches[heldout]
+        ]
+        post_score = float(np.mean([row["balanced_accuracy"] for row in post]))
+        pre_score = float(np.mean([row["balanced_accuracy"] for row in pre]))
+        results.append(
+            {
+                "heldout_participant": heldout,
+                "training_participants": training_names,
+                "derived_label_free_window": [window_start, window_end],
+                "heldout_post_accuracy": post_score,
+                "matched_pre_accuracy": pre_score,
+                "post_minus_pre_accuracy": post_score - pre_score,
+                "post_session_results": post,
+                "pre_session_results": pre,
+            }
+        )
+    response_key = "gfp_microvolts" if channel_set == "all" else "evoked_microvolts"
+    all_data_curves = []
+    for participant in participant_names:
+        participant_sessions = [
+            np.asarray(report["response"][channel_set][response_key], dtype=float)
+            for report in session_results.values()
+            if report["participant"] == participant
+        ]
+        all_data_curves.append(np.mean(participant_sessions, axis=0))
+    all_data_window = _derive_response_window(np.stack(all_data_curves), times)
+    all_post = [
+        _evaluate_fixed_window(
+            cache,
+            channel_set,
+            model_name,
+            all_data_window[0],
+            all_data_window[1],
+            seed=seed,
+        )
+        for participant in participant_names
+        for cache in caches[participant]
+    ]
+    all_pre = [
+        _evaluate_fixed_window(
+            cache,
+            channel_set,
+            model_name,
+            -(all_data_window[1] - all_data_window[0]),
+            0.0,
+            seed=seed,
+        )
+        for participant in participant_names
+        for cache in caches[participant]
+    ]
+    participant_post = {
+        participant: float(
+            np.mean(
+                [
+                    row["balanced_accuracy"]
+                    for row in all_post
+                    if row["participant"] == participant
+                ]
+            )
+        )
+        for participant in participant_names
+    }
+    participant_pre = {
+        participant: float(
+            np.mean(
+                [
+                    row["balanced_accuracy"]
+                    for row in all_pre
+                    if row["participant"] == participant
+                ]
+            )
+        )
+        for participant in participant_names
+    }
+    participant_differences = {
+        participant: participant_post[participant] - participant_pre[participant]
+        for participant in participant_names
+    }
+    start_values = [row["derived_label_free_window"][0] for row in results]
+    end_values = [row["derived_label_free_window"][1] for row in results]
+    return {
+        "channel_set": channel_set,
+        "model": model_name,
+        "window_source": (
+            "Leave-one-participant-out label-free ERP half-peak window; "
+            "all-channel secondary uses GFP."
+        ),
+        "heldout_results": results,
+        "leave_one_participant_out_window_spread": {
+            "start_seconds_min_max": [float(min(start_values)), float(max(start_values))],
+            "end_seconds_min_max": [float(min(end_values)), float(max(end_values))],
+        },
+        "all_data_selected_window_comparator": {
+            "window": list(all_data_window),
+            "participant_post_accuracy": participant_post,
+            "participant_pre_accuracy": participant_pre,
+            "participant_post_minus_pre": participant_differences,
+            "participant_mean_post_accuracy": float(
+                np.mean(list(participant_post.values()))
+            ),
+            "participant_mean_post_minus_pre": float(
+                np.mean(list(participant_differences.values()))
+            ),
+            "warning": (
+                "The response window was estimated using all development "
+                "participants; this comparator is in-sample."
+            ),
+        },
+        "post_minus_pre_summary": _bootstrap_lopo_differences(
+            [
+                {"post_minus_pre_accuracy": row["post_minus_pre_accuracy"]}
+                for row in results
+            ],
+            seed=seed,
+        ),
+    }
 
 
 def run_response_window_analysis(
@@ -1262,8 +1594,9 @@ def run_response_window_analysis(
     caches: dict[str, list[SessionCache]] = {}
     results: dict[str, dict[str, object]] = {}
     shared_times: np.ndarray | None = None
-    for participant, session in DEVELOPMENT_SESSIONS:
+    for session_index, (participant, session) in enumerate(DEVELOPMENT_SESSIONS):
         key = f"{participant}/{session}"
+        session_seed = seed + session_index * 1000
         _, _, source_files = _source_files(
             repository_root / "data" / "ds004306", participant, session
         )
@@ -1290,7 +1623,7 @@ def run_response_window_analysis(
             "fold_design": {
                 "n_splits": "up to 5 class-balanced contiguous trial blocks",
                 "gap_trials": GAP_TRIALS,
-                "seed": seed,
+                "seed": session_seed,
             },
             "channel_sets": {},
             "response": {},
@@ -1300,7 +1633,7 @@ def run_response_window_analysis(
         for channel_set in CHANNEL_SETS:
             indices = _channel_indices(cache, channel_set)
             selected = cache.perception_epochs[:, indices, :]
-            response = _mean_response(selected, times, seed=seed)
+            response = _mean_response(selected, times, seed=session_seed)
             session_report["response"][channel_set] = response
             session_report["channel_sets"][channel_set] = {
                 "channel_count": len(indices),
@@ -1318,17 +1651,18 @@ def run_response_window_analysis(
             binary = time_resolved_binary_control(
                 selected,
                 times,
-                seed=seed,
+                seed=session_seed,
             )
             session_report["binary"][channel_set] = binary
             session_report["category"][channel_set] = {}
-            for model_name in MODELS:
+            for model_index, model_name in enumerate(MODELS):
+                model_seed = session_seed + model_index * 100
                 category_curve = time_resolved_category_curve(
                     selected,
                     cache.perception_labels,
                     times,
                     model_name=model_name,
-                    seed=seed,
+                    seed=model_seed,
                 )
                 session_report["category"][channel_set][model_name] = category_curve
                 _plot_session_category_curve(
@@ -1427,15 +1761,50 @@ def run_response_window_analysis(
                 all_data_cluster=plotted_cluster,
                 seed=seed,
             )
+            response_lopo = _lopo_response_window_validation(
+                caches,
+                results,
+                names,
+                shared_times,
+                channel_set=channel_set,
+                model_name=model_name,
+                seed=seed,
+            )
+            lopo[f"{key}/label_free_response"] = response_lopo
             _plot_lopo_windows(
                 lopo[key],
                 output_dir / f"lopo_window_{channel_set}_{model_name}.png",
             )
+            _plot_lopo_windows(
+                {
+                    "heldout_results": [
+                        {
+                            "heldout_participant": row["heldout_participant"],
+                            "derived_window": {
+                                "start_seconds": row["derived_label_free_window"][0],
+                                "end_seconds": row["derived_label_free_window"][1],
+                            },
+                            "heldout_accuracy": row["heldout_post_accuracy"],
+                        }
+                        for row in response_lopo["heldout_results"]
+                    ],
+                    "all_data_selected_window_comparator": {
+                        "participant_mean": response_lopo[
+                            "all_data_selected_window_comparator"
+                        ]["participant_mean_post_accuracy"]
+                    },
+                },
+                output_dir
+                / f"lopo_response_window_{channel_set}_{model_name}.png",
+                title="LOPO label-free response window",
+            )
 
-    _plot_binary_curves(
-        results,
-        output_dir / "time_resolved_binary_posterior.png",
-    )
+    for channel_set in CHANNEL_SETS:
+        _plot_binary_curves(
+            results,
+            output_dir / f"time_resolved_binary_{channel_set}.png",
+            channel_set=channel_set,
+        )
     response_group["bootstrap_participant_count"] = len(
         response_group["participants"]
     )

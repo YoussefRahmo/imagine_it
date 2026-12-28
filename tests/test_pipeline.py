@@ -28,6 +28,7 @@ from imagen_it.visual_imagery.development_diagnostics import (
 from imagen_it.visual_imagery.response_window_analysis import (
     _group_cluster_test,
     _mean_response,
+    _permutation_band,
     time_resolved_binary_control,
     time_resolved_category_curve,
 )
@@ -752,6 +753,40 @@ def test_time_resolved_analysis_helpers_use_aligned_synthetic_epochs() -> None:
     assert len(category["permutation_null_scores"]) == 5
     assert cluster["participant_count"] == 4
     assert all(0.0 <= row["p_value"] <= 1.0 for row in cluster["clusters"])
+
+
+def test_time_resolved_permutation_band_matches_foldwise_balanced_accuracy() -> None:
+    """Vectorized test-label permutations preserve the fixed-fold balanced score."""
+    labels = np.asarray(["a", "b", "c", "a", "b", "c"])
+    predictions = np.asarray(["a", "b", "c", "c", "b", "a"])
+    folds = [np.arange(labels.size)]
+    scores = _permutation_band(
+        labels,
+        predictions,
+        folds,
+        seed=7,
+        permutations=5,
+    )
+    rng = np.random.default_rng(7)
+    expected = np.asarray(
+        [
+            np.mean(
+                [
+                    balanced_accuracy_score(
+                        rng.permutation(labels[fold]),
+                        predictions[fold],
+                    )
+                    for fold in folds
+                ]
+            )
+            for _ in range(5)
+        ]
+    )
+
+    assert scores.shape == (5,)
+    assert np.allclose(scores, expected)
+    assert np.isfinite(scores).all()
+    assert np.all((scores >= 0.0) & (scores <= 1.0))
 
 
 def test_time_domain_analysis_stops_after_failed_v2_gate(

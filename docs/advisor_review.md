@@ -1,7 +1,7 @@
 # Advisor Review: EEG Perception Positive Control
 
-**Status:** Awaiting advisor approval of v2; v1 remains preserved at its
-original tag.
+**Status:** Awaiting advisor review of the v2 gate failure and draft v3;
+v1 remains preserved at its original tag.
 **Scope:** Proposal for a no-headset analysis of ds004306.
 
 ## Question and hypotheses
@@ -126,8 +126,8 @@ The thresholds were selected after seeing development-only results.
 Development scores are therefore biased; confirmatory participants remain
 unopened and provide the unbiased test. The post-tag v2 sanity rerun has
 confirmed that only sub-015/ses-01 meets every session threshold, the
-baseline group check fails, and the binary group mean is 0.753. No H1/H2
-search has been run.
+baseline group check fails, and the binary group mean is 0.753. At the time
+of this v2 gate report, no locked H1/H2 search had been run.
 
 ### New decisions requested from the advisor
 
@@ -148,6 +148,64 @@ development sessions. Only sub-015/ses-01 passed every session rule; the
 group binary-control mean was 0.753, the baseline-category mean was 0.384
 outside its 0.299-0.371 group null interval, and only one of four development
 participants retained an eligible session. The group sequence controls were
-inside their intervals. The overall v2 gate failed, so H1/H2 remain stopped;
-no category search or confirmatory EEG was run. A failed gate is a valid
+inside their intervals. The overall v2 gate failed, so its locked H1/H2 searches and confirmatory EEG
+remain stopped. A separate exploratory time-resolved development analysis
+was later run under the v2 guard; it does not override the failed gate. A failed gate is a valid
 finding, not a reason to tune a classifier or open confirmatory data.
+
+## v6 development results and draft v3 decisions
+
+The v6 follow-up used only the five fixed development sessions, while the
+confirmatory-data guard remained on `analysis-plan-v2`. The complete report,
+tables, figures, caveats, and slide summary are in
+[`response_window_report.md`](response_window_report.md). A proposed
+replacement protocol is in [`analysis_plan_draft_v3.md`](analysis_plan_draft_v3.md);
+it is not locked and does not authorize confirmatory access.
+
+Key results:
+
+- The participant-equal posterior ERP peaked at 328 ms; its broad half-peak
+  interval was 281-406 ms, with a wide participant-bootstrap peak-latency
+  interval of 109-563 ms.
+- Four of five sessions had a significant label-free posterior response
+  cluster; sub-018/ses-01 did not.
+- None of the four participant-level category tests had a significant
+  cluster. Category LOPO selected no window.
+- The label-free posterior response windows overlapped at 281-391 ms. This
+  is a response interval, not a category optimum.
+- Posterior shrinkage-LDA LOPO post-minus-pre was 0.025, with bootstrap
+  95% CI [-0.028, 0.085]. It includes zero.
+
+The draft proposes replacing the arbitrary v2 0.85 long-window binary gate
+with a label-free posterior cluster criterion, and freezing a five-sample
+candidate category interval centered within the 281-391 ms LOPO response
+intersection. It also proposes an exact participant-level post-minus-pre
+test and minimums of three of four development and six of eight
+confirmatory participants. All numerical rules were chosen after inspecting
+development results; these are proposals for advisor review, not
+preregistered conclusions.
+
+### New decisions requested
+
+1. Is a confirmatory test of the fixed post-minus-pre estimand justified
+   despite no significant development category cluster and a development
+   confidence interval that includes zero?
+2. Approve or revise the proposed label-free response pass rule, including
+   the posterior channel set, 50-800 ms response range, two-sided cluster
+   test, and 199 trial sign flips.
+3. Approve or revise the five-sample `[19/64, 24/64)` second candidate
+   window and its matched `[-5/64, 0)` baseline window. If a
+   category-cluster-derived window is required, confirm that no
+   confirmatory category test should proceed because development selected
+   none.
+4. Approve shrinkage LDA as primary, logistic regression as secondary, and
+   all 124 channels as a secondary comparison only.
+5. Approve the participant-equal difference estimand, exact participant
+   sign-flip inference, bootstrap interval, and proposed confirmatory success
+   rule.
+6. Approve the three-development/six-confirmatory participant minima and
+   the rule that confirmatory analysis stops if either the participant
+   minimum or pre-stimulus control fails.
+
+Until these decisions are resolved, the guard remains on v2, confirmatory
+participants remain unopened, and no v3 tag should be created.

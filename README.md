@@ -324,8 +324,8 @@ terminal. It does not use a headset or access confirmatory participants.
 If it reports a missing development file/cache, stop and check the dataset
 setup; do not use an override or download confirmatory participants.
 
-For the instructor-facing explanation, open
-`docs\EEG_Instructor_Results_v6.pptx`. For the complete results, figures,
+For the instructor-facing explanation, open the corrected deck
+`docs\EEG_Instructor_Results_v6_revised.pptx`. For the complete results, figures,
 methods, and limitations, open `docs\response_window_report.md`. The most
 useful individual visuals are `response_group_posterior.png` (response
 timing) and `categories_posterior_shrinkage_lda.png` (category decoding).

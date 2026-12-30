@@ -1,16 +1,17 @@
 # Visual Mental-Imagery EEG System Requirements
 
-**Status:** Draft for review  
-**Version:** 0.1  
-**Purpose:** Establish an agreed, testable target before implementing the
-Muse 2 visual mental-imagery workflow.
+**Status:** Draft for review; analysis plan and evaluation rules proposed below
+for advisor approval before confirmatory evaluation.
+**Version:** 0.2
+**Purpose:** Establish an agreed, testable target for the dataset-first,
+device-agnostic visual mental-imagery workflow.
 
 ## 1. Project summary
 
-The system will record EEG while a participant imagines one item from a
-predefined set of visual categories. It will train and evaluate a classifier
-on labeled trials, then use a live prediction to select and display an image
-mapped to the predicted category.
+The system will first load public, labeled EEG and demonstrate an end-to-end
+closed-set classifier that maps an EEG trial to a known category and stored
+class image without requiring a headset. It may later record EEG from
+supported acquisition devices.
 
 The initial product is a **closed-set classifier with image lookup**. It will
 not reconstruct arbitrary images, read unrestricted thoughts, or be presented
@@ -20,7 +21,8 @@ as a clinical or diagnostic system.
 
 ### In scope
 
-- Muse 2 EEG acquisition.
+- Public-dataset EEG loading and validation.
+- Optional device acquisition through independent adapters.
 - A controlled, cued mental-imagery collection protocol.
 - Labeled, session-aware EEG datasets.
 - Signal quality checks and reproducible preprocessing.
@@ -40,8 +42,8 @@ as a clinical or diagnostic system.
 
 ## 3. Definitions
 
-- **Class/category:** One configured target such as `table`, `vase`, or
-  `flower`.
+- **Class/category:** One configured target such as `penguin`, `guitar`, or
+  `flower` for the primary dataset.
 - **Trial:** A defined task interval with a recorded cue, imagery period, and
   label.
 - **Session:** A separate recording visit or recording block, identified so it
@@ -53,22 +55,23 @@ as a clinical or diagnostic system.
 
 ## 4. Assumptions and constraints
 
-1. The initial headset is Muse 2, nominally providing TP9, AF7, AF8, and TP10
-   at 256 Hz through the selected acquisition API. The software must query and
-   record the actual board configuration rather than silently assuming it.
+1. The initial no-hardware demonstration uses Wilson et al.'s OpenNeuro
+   `ds004306` pictorial imagination and perception data. Hardware is not
+   required to run the demo.
 2. The first model is intended to be **participant-specific**. Cross-person
    generalization is a separate research objective.
 3. Each category will have multiple labeled trials, and each category maps to
    one or more user-supplied output images.
-4. An experimenter or approved protocol supplies the cue. During the imagery
-   interval, the participant should not be looking at the target image; cue
-   timing and visual presentation must be finalized during protocol design.
-5. There is no known compatible, ready-to-use dataset in this project with
-   Muse 2 signals labeled by imagined object. Required data must be collected
-   or sourced and independently checked.
-6. Muse 2's limited channel coverage may not contain features that reliably
-   distinguish the selected imagined categories. Scientific feasibility is
-   not guaranteed by successful software implementation.
+4. Future new-data collection requires an experimenter or approved protocol
+   to supply the cue. During the imagery interval, the participant should not
+   be looking at the target image; cue timing and visual presentation must be
+   finalized during protocol design.
+5. The primary dataset has only class and complexity in its BIDS event labels,
+   not a unique picture ID. Exact repeated-picture grouping cannot be
+   guaranteed from these labels alone.
+6. The authors' preprocessed derivatives include full-montage cleaning and
+   interpolation. Virtual low-channel results from those files are optimistic
+   and do not model real consumer-device signal quality.
 
 ## 5. Functional requirements
 
@@ -78,15 +81,15 @@ Requirements marked **MUST** are required for the initial usable release.
 | ID | Priority | Requirement | Acceptance evidence |
 |---|---|---|---|
 | FR-01 | MUST | The operator can define a finite set of category IDs, human-readable names, and output image paths without editing model code. | A valid manifest loads; duplicate IDs, missing images, and invalid paths produce clear errors. |
-| FR-02 | MUST | The acquisition workflow can connect to a Muse 2, report connection status and actual EEG channels/sample rate, and report connection failures explicitly. | Hardware integration test or documented device test shows the reported board and channels; unavailable hardware produces a clear non-success result. |
-| FR-03 | MUST | A collection session can run a configured number of labeled imagery trials per category with defined cue, imagery, and inter-trial timing. | A simulated or device-backed run records the configured trial count, labels, and timing for every trial. |
-| FR-04 | MUST | Trial order can be randomized or counterbalanced according to the selected protocol, and the order/seed is recorded. | Repeating a run with the same seed reproduces the schedule; a different seed can produce a different schedule. |
+| FR-02 | MUST | The public-dataset workflow loads EEG, events, and class-mapped images without physical hardware, and reports missing or incompatible files explicitly. | A no-headset end-to-end dataset demo makes a held-out prediction and creates a figure linking the EEG trial to the predicted class image. |
+| FR-03 | MUST | The public-dataset workflow loads the selected pictorial imagination or perception trials as labeled MNE epochs and preserves their event metadata. New trial collection is a later feature. | A no-headset run loads the expected classes, task, complexity labels, event onsets, and sample counts from BIDS. |
+| FR-04 | MUST | Evaluation uses group-wise splits rather than random trial splits, and records the grouping rule and random seed. | Repeating evaluation with the same seed reproduces the splits and predictions; no group appears in both train and test for a fold. |
 | FR-05 | MUST | Each trial records its category label, participant/session identifiers, event times or sample indices, channel names, sampling rate, and relevant protocol/configuration metadata. | A saved dataset can be reopened and its metadata and trial alignment verified. |
 | FR-06 | MUST | Raw recordings are retained separately from derived/filtered data; data-quality problems such as missing samples or invalid channels are surfaced and flagged. | Tests verify raw data is not overwritten and injected data gaps or invalid channel layouts are flagged or rejected. |
 | FR-07 | MUST | The system validates datasets before training, including array dimensions, labels, class coverage, finite values, sample rate, and channel consistency. | Invalid fixtures fail with actionable errors; valid fixtures load successfully. |
 | FR-08 | MUST | Preprocessing is explicit, reproducible, and identical between training and inference; its parameters are saved with the model. | A saved model reloads its preprocessing configuration and produces the same predictions for the same input. |
 | FR-09 | MUST | The operator can train a model using only the configured training data and save the model together with class mapping, input shape, preprocessing, and software/configuration metadata. | A saved model can be loaded in a fresh process and correctly maps output indices back to category IDs. |
-| FR-10 | MUST | Evaluation keeps complete sessions out of training for the primary within-participant generalization result. Cross-person results, if implemented, must hold out complete participants. | The evaluation report identifies train/test session or participant IDs and tests prove there is no overlap. If the dataset lacks enough sessions, evaluation reports that limitation rather than silently using a leaky split. |
+| FR-10 | MUST | Within-session evaluation uses contiguous, class-balanced temporal blocks and a gap. Where data permit, also report leave-one-session-out and leave-one-participant-out results. | The report identifies temporal blocks and session/participant IDs, proves no train/test overlap, and explicitly reports when available sessions/participants are insufficient for held-out evaluation. |
 | FR-11 | MUST | Evaluation reports balanced accuracy, per-class results, confusion matrix, class counts, chance baseline, split definition, and uncertainty where estimable. | A report generated from a known fixture contains all required fields and identifies the evaluation split. |
 | FR-12 | MUST | Live prediction accepts only data matching the model's required channels, sampling rate, and window shape; incompatible input fails explicitly. | Tests cover valid input and mismatched channels/rate/window cases. |
 | FR-13 | MUST | The live workflow displays the stored image mapped to a predicted category and identifies the category to the operator. It must not describe image lookup as image generation. | An end-to-end test with a mock classifier selects the expected mapped image and category. |
@@ -107,7 +110,7 @@ Requirements marked **MUST** are required for the initial usable release.
 | NFR-06 | MUST | **Reproducibility:** Training/evaluation randomness and configuration are recorded; a documented environment setup is available. | Re-running a deterministic test fixture with the same seed/configuration yields the same split and equivalent metrics within defined numeric tolerance. |
 | NFR-07 | MUST | **Maintainability:** Acquisition, experiment protocol, dataset handling, modeling, and presentation code must remain separable so each part can be tested and changed independently. | Automated tests can exercise acquisition and data/model components independently, without requiring a physical headset for every test. |
 | NFR-08 | MUST | **Usability:** An operator can follow the collection and live-prediction instructions without needing to infer trial timing, data location, or failure state. | A new operator completes a documented test run using the instructions and can identify incomplete/failed runs. |
-| NFR-09 | MUST | **Compatibility:** The supported OS, Python version, Muse 2 connection method, and dependency versions are documented and tested. | A clean supported environment can install dependencies and pass automated tests; physical hardware support is recorded separately. |
+| NFR-09 | MUST | **Compatibility:** The supported OS, Python version, dataset-loading method, and dependency versions are documented and tested. | A clean supported environment can install dependencies and pass automated tests; physical hardware support is optional and recorded separately. |
 | NFR-10 | MUST | **Performance transparency:** Acquisition loss, processing time, prediction-window duration, and end-to-end latency are measured and reported during validation. No real-time latency target is claimed before measuring the selected pipeline and hardware. | A validation run records these measurements; a target is agreed and added before release if a specific response-time promise is required. |
 | NFR-11 | SHOULD | **Extensibility:** Adding a category or changing its output image should not require changing model architecture code. | A new valid manifest entry is accepted and appears in data/model label mapping without source edits. |
 
@@ -144,19 +147,19 @@ return to requirements or design when evidence requires it.
 
 | Phase | Deliverable | Exit gate |
 |---|---|---|
-| 0. Feasibility and research protocol | Confirmed target classes, Muse 2 connection test, cue/timing protocol draft, risks, and research/ethics constraints. | Advisor agrees the question and pilot are worth testing; no claim that classification is already feasible. |
+| 0. Feasibility and research protocol | Verified public-dataset files, event labels, target classes, risks, and research/ethics constraints. | Advisor agrees the research question and evaluation plan are worth testing; no claim that classification is already feasible. |
 | 1. Requirements | Reviewed and approved version of this document, including class set, operating platform, target user, privacy, and scientific success criteria. | Open decisions are resolved or assigned an owner/date. |
 | 2. System and experiment design | Architecture, trial protocol, data schema, image manifest, preprocessing plan, evaluation split, and UI workflow. | Design review checks every MUST requirement has a planned implementation and test. |
-| 3. Vertical prototype / pilot | Minimal Muse 2 capture, labeled pilot data, quality checks, and baseline evaluation on held-out sessions. | Data can be recorded/reloaded without silent loss; feasibility evidence is reviewed before scaling collection. |
+| 3. Vertical prototype / pilot | Public-dataset loader, no-headset EEG-to-class-to-image demo, quality checks, and grouped baseline evaluation. | Dataset trials can be loaded and evaluated without silent loss; feasibility evidence is reviewed before new data collection. |
 | 4. Full implementation | Collection, dataset validation, training, session-aware evaluation, model persistence, live prediction, image lookup, and reports. | Requirement-to-test traceability is complete; automated and integration tests pass. |
 | 5. Verification and validation | System test report, operator trial, hardware test, measured latency/data quality, and research evaluation. | Software requirements pass; scientific claims match held-out evidence and limitations are documented. |
 | 6. Release and maintenance | Versioned release, setup guide, known limitations, data handling guidance, and change log. | A clean installation reproduces the documented workflow. |
 
 At each gate, changes prompted by evidence should be handled as controlled
 updates to requirements/design, rather than hidden scope changes. If the pilot
-shows the Muse 2 montage or protocol cannot support the research target, the
-team should revisit the sensor, task, or claim before investing in full
-implementation.
+shows the available task, data quality, or evaluation design cannot support
+the research target, the team should revisit the protocol or claim before
+investing in full implementation.
 
 ## 9. Decisions to resolve before implementation
 
@@ -179,4 +182,157 @@ implementation.
 
 Until these decisions are approved, implementation should use configurable
 values and synthetic/mock data for software tests, and must not present any
-model score as evidence of real Muse 2 imagery performance.
+model score as evidence of generalizable imagery decoding.
+
+## 10. Proposed analysis plan (advisor review required)
+
+This plan is a proposal to freeze the research questions, hypotheses, and
+models before confirmatory analysis. Results already produced from sub-03 are
+exploratory pilot results, not preregistered or confirmatory findings.
+Do not change model families, class definitions, success criteria, or split
+rules after inspecting further test results. If the plan needs revision,
+record the change and its rationale before collecting or evaluating
+confirmatory data.
+
+### Research questions
+
+- **Q1:** Can the picture category be decoded from EEG during pictorial
+  perception (positive control)?
+- **Q2:** Can the category be decoded during pictorial imagination, and how
+  reliably does performance generalize across participants?
+- **Q3:** How do accuracy and headset design (channel count and location)
+  relate, using perception data where signal exists?
+- **Q4:** Does a model trained on perception transfer to imagination?
+
+### Hypotheses and proposed success criteria
+
+- **H1:** Perception decoding is above chance for most participants; test the
+  group-level result at alpha = 0.05.
+- **H2:** Imagination decoding is above chance at group level using the same
+  group test. Near-chance performance is a valid reportable outcome.
+- **H3:** Accuracy drops as channels are reduced; posterior channels carry
+  most of the signal.
+- **H4:** Perception-to-imagination transfer is above chance (exploratory).
+
+The advisor/research team must approve how “most participants” and the
+group-level test are operationalized, including the confidence interval,
+missing-session handling, and multiplicity policy. Do not infer success from
+a single participant/session.
+
+### Fixed model set
+
+For the stimulus-locked perception positive-control round, use only this
+predeclared model set; do not add models in response to observed test scores:
+
+1. Flattened, stimulus-locked time-domain amplitudes with fold-local scaling
+   and either regularized logistic regression or shrinkage LDA.
+2. xDAWN covariance features, Riemannian tangent-space mapping, and
+   regularized logistic regression.
+3. A small EEGNet is deferred; it is not part of this fixed round.
+
+The fixed candidate windows, model parameters, channel sets, and nested
+selection procedure are recorded in `docs/analysis_plan_locked.md`.
+All window, channel, model, and regularization choices are made using
+nested blocked cross-validation inside the development participants only.
+The existing band-power baseline remains a previous exploratory analysis and
+is not part of the perception positive-control decision.
+
+The positive control passes only if the development-participant mean
+perception balanced accuracy is above 1/3 by a one-sided one-sample test at
+alpha = 0.05. If it does not pass after this one fixed round, stop: report
+that category decoding was not demonstrated with this data/pipeline, list
+the checks performed, and do not proceed to new-feature imagination or
+confirmatory scoring.
+
+## 11. Fixed evaluation rules (advisor review required)
+
+These rules are intended to remain fixed once approved:
+
+- Report 1/3 chance for every three-class result; include trial counts per
+  class, fold count, and exact split definition beside every accuracy.
+- Primary within-participant folds hold out contiguous blocks of trials in
+  recording order. Each fold must have all classes in equal proportions in
+  both train and test. Leave a gap of trials between train and test blocks to
+  reduce leakage from slow temporal drift.
+- Also report leave-one-session-out for participants with two sessions and
+  leave-one-participant-out across participants.
+- If picture identity can be recovered, keep all repeats of a picture in one
+  fold. If identity cannot be recovered, state that limitation.
+- Fit scaling, feature selection, CSP, interpolation, and hyperparameter
+  selection using training-fold data only.
+- Report per-participant results, group mean and 95% confidence interval,
+  per-class results, per-complexity results, and a permutation test using the
+  same split as the observed analysis. Always report the permutation-null
+  mean; a mean far from chance indicates split bias.
+- Treat differences of a few percentage points cautiously with 24-50 trials
+  per class. Report uncertainty rather than over-interpreting small changes.
+- A near-chance result is valid. Report it honestly; do not search models
+  until one exceeds chance.
+- Label every result as perception or imagination. Imagination follows
+  perception of the same picture, so time-resolved analysis must assess
+  possible leftover perception activity.
+- Never present seen-image results as evidence of imagery decoding.
+
+The current pilot implementation uses a five-trial gap because the study
+organizes task trials in blocks of five. This exact gap and the number/minimum
+size of balanced folds still require advisor approval. The pilot scores
+already generated are exploratory and must not be described as confirming
+these hypotheses.
+
+## 12. Current pilot findings and unresolved data audit
+
+- The old sub-03 imagination score (22.7%) used nine test folds, each
+  containing only a single class. A 199-permutation shuffled-label diagnostic
+  had mean accuracy 32.9% (SD 4.8%), near 33.3% chance. This does not support
+  the claim that the old null mean was clearly below chance, but the split
+  still violates the balanced-fold rule.
+- With balanced contiguous blocks and a five-trial gap, sub-03 imagination
+  scored 32.7% versus 33.3% chance (three folds; 199-permutation p = 0.565;
+  null mean 33.3%). Pictorial perception scored 31.3% versus 33.3% (three
+  folds; p = 0.700; null mean 33.0%). These are one-session pilot outcomes.
+- A separate paired perception-versus-imagination task control scored 66.7%
+  versus 50% chance (five contiguous pair folds, five-pair gap; p = 0.005;
+  null mean 50.3%). Wilson et al. report an average 77% across visual
+  participant-sessions and 66% for sub-03/ses-03 with stratified five-fold
+  cross-validation over 50 iterations. This pilot is broadly similar for
+  sub-03 but is not an exact reproduction of their split/model.
+- Wilson et al. report 12 participants and 15 participant-sessions, whereas
+  the local dataset README says 13 participants and local `participants.tsv`
+  lists 12 IDs. This discrepancy remains unresolved. The local download has
+  three event sessions, but only sub-03/ses-03 has its preprocessed FIF
+  derivative. The three local raw `.set` files all lack companion `.fdt`
+  files.
+- Pictorial perception and imagination onsets are separated by about
+  3.42-3.50 seconds in sub-03/ses-03. Perception lasts three seconds and
+  imagination four seconds; the previous generic four-second perception
+  epoch overlapped the subsequent imagination onset. The current loader now
+  uses task-specific durations.
+- The 2024 Huang and Chang paper reports a different task: binary perception
+  versus imagination classification, not three-way semantic-category
+  decoding. It reports 94.9% mean accuracy for pictorial trials. It evaluates
+  multiple k-fold settings but does not establish block-, pair-, session-, or
+  participant-disjoint folds in the described methods; paired same-picture
+  trials may therefore cross folds. Its score is not directly comparable to
+  this project's category-decoding question.
+
+### References for advisor review
+
+- Wilson et al. (2023), [dataset paper](https://doi.org/10.1038/s41597-023-02287-9).
+- Huang et al. (2024), [A Spatio-Temporal Capsule Neural Network with
+  Self-Correlation Routing for EEG Decoding of Semantic Concepts of
+  Imagination and Perception Tasks](https://doi.org/10.3390/s24185988),
+  *Sensors*, 24(18), 5988.
+
+## 13. Needs advisor review
+
+- This revision replaces the earlier proposed band-power/CSP/EEGNet model
+  sequence for the first perception-control round with time-domain amplitudes,
+  shrinkage LDA/logistic regression, and xDAWN/Riemannian features. EEGNet is
+  explicitly deferred.
+- The proposed split keeps previously examined participants (`sub-03` and
+  `sub-015`) in development, then samples two more development participants
+  using seed 42. Confirmatory participants remain unopened until the plan is
+  committed and tagged.
+- Approve the five-trial outer/inner temporal gap, the one-sided group test,
+  the above-chance-only success criterion, and the participant reservation
+  rationale before confirmatory data are accessed.

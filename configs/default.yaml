@@ -1,0 +1,22 @@
+seed: 7
+standard_sampling_rate_hz: 256
+power_line_hz: 50
+classes:
+  - penguin
+  - guitar
+  - flower
+dataset:
+  ds004306_tag: "1.0.1"
+  path: "data/ds004306"
+profiles_path: "configs/device_profiles.yaml"
+analysis:
+  seed: 42
+  cache_path: "data/cache/ds004306"
+  results_path: "results/time_domain"
+  participant_split:
+    seed: 42
+    development_fraction: 0.3333333333333333
+    manifest_path: "configs/participant_split.json"
+    previously_explored:
+      - sub-03
+      - sub-15

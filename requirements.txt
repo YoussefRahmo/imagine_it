@@ -1,3 +1,12 @@
-numpy
-brainflow
-pytest        # tests
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.9.1
+mne==1.13.2
+mne-bids==0.20.0
+pyriemann==0.12
+PyYAML==6.0.4
+openneuro-py==2026.9.1
+eegdash==0.9.1
+braindecode==2.2.0.dev4294968891
+torch==2.15.0
+pytest==9.2.0

@@ -113,7 +113,7 @@ dataset's own README says 13 participants. The OpenNeuro v1.0.1 file tree has
 12 participant folders and 15 event sessions, matching Wilson et al.'s
 12-participant, 15-session report; the dataset README appears stale. The
 remote inventory lists event and preprocessed FIF coverage by participant in
-[`docs/dataset_inventory.md`](./docs/dataset_inventory.md). The initial pilot
+[`docs/data-inventory.md`](./docs/data-inventory.md). The initial pilot
 download included only sub-03/ses-03; the later development-only download
 includes the five sessions listed in the time-domain preflight below. Raw
 `.set` files are not used, and missing `.fdt` companions do not affect the
@@ -391,10 +391,13 @@ a classifier.
 | `imagen_it/visual_imagery/image_lookup.py` | Validate and retrieve a stored image for a closed-set class |
 | `configs/` | Default class/dataset settings and virtual channel profiles |
 | `tests/` | Unit tests, including synthetic fixtures that do not enter demo results |
-| `docs/requirements.md` | Requirements draft awaiting advisor review |
-| `docs/analysis_plan_locked.md` | Fixed development/confirmatory analysis protocol; approval is pending |
+| `docs/requirements.md` | Software and research-pipeline requirements |
+| `docs/analysis_plan_locked_v2.md` | Active locked analysis plan; sanity gate failed and confirmatory work is paused |
 | `docs/advisor_review.md` | Decisions requested from the advisor |
-| `docs/dataset_inventory.md` | Participant-count reconciliation and remote event/FIF coverage |
+| `docs/data-inventory.md` | Verified ds004306 inventory and THINGS-EEG2 metadata blockers |
+| `docs/decisions.md` | Advisor decision and analysis authorization boundary |
+| `docs/results-log.md` | Gate record and bounded provenance/timing audit |
+| `docs/reproducibility.md` | Environment and reproduction commands |
 | `configs/participant_split.json` | Fixed participant-level development/confirmatory assignment |
 | `CHANGELOG.md` | Work completed and known follow-up |
 
@@ -411,9 +414,10 @@ a classifier.
   contiguous paired blocks and a gap.
 - A reproducible Stage 0 audit of event counts, timing, local files, the
   historical split, and its shuffled-label null.
-- A fixed, tagged plan for one time-domain perception positive-control round;
-  no confirmatory EEG has been downloaded or opened. The protocol is not
-  advisor-approved and no new time-domain results exist yet.
+- The locked v2 sanity preflight has been reproduced and failed. Confirmatory
+  ds004306 perception, imagery, and transfer analyses remain paused. The
+  separate v6 development-only time-resolved report is exploratory and does
+  not override the failed gate.
 - A figure and terminal JSON report that expose the prediction and evaluation
   results, including the near-chance category outcomes.
 - Basic dataset/event inspection, profile configuration/channel selection,
@@ -445,16 +449,15 @@ a classifier.
 - Reconstruction or retrieval of the exact imagined image. The output is one
   representative stored image selected by predicted class.
 
-The project requirements are a draft, not an approved research protocol.
-The analysis plan is version-locked to protect the confirmatory set, but
-advisor approval is still pending. The next step is to review the requested
-protocol decisions in `docs/advisor_review.md`; then run the single fixed
-development perception round. Its gate is mean participant balanced
-accuracy above 1/3 with a one-sided group test at alpha 0.05. If that gate
-fails, report that category decoding was not achieved with this fixed
-data/pipeline and stop; do not add models, analyze new-feature imagination,
-or open confirmatory EEG. A passing development gate is required before any
-confirmatory data access.
+The analysis and authorization status is summarized in
+[`docs/decisions.md`](./docs/decisions.md). Documentation, software tests,
+general pipeline engineering, and separately labeled THINGS-EEG2 development
+may continue. No new confirmatory ds004306 perception, imagery, or transfer
+analysis is authorized while the provenance/timing audit and protocol
+decision remain unresolved. Do not modify or overwrite the failed v2 result.
+Any ds004306 timing/filter sensitivity check must be explicitly labeled
+exploratory and kept separate from the locked gate. The requirements document
+defines software acceptance; it does not authorize scientific analyses.
 
 ## Limitations and responsible use
 

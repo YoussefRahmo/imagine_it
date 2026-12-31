@@ -1,5 +1,10 @@
 # ds004306 Participant and Derivative Inventory
 
+> Historical inventory filename retained for existing references. The
+> maintained dataset inventory, including verified development data and
+> THINGS-EEG2 verification blockers, is now
+> [`data-inventory.md`](./data-inventory.md).
+
 Inventory checked against OpenNeuro v1.0.1 on 2026-12-27. Remote paths and
 file sizes were read from the OpenNeuro snapshot metadata; participant EEG
 contents for the confirmatory set were not downloaded or opened.
